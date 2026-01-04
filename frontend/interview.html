@@ -6,529 +6,852 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Neural Session | MockPrep Pro</title>
 
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
-
     <script>
         (function () {
             if (sessionStorage.getItem('isLoggedIn') !== 'true') {
-                window.location.href = "login.html";
+                window.location.href = 'login.html';
             }
         })();
     </script>
 
     <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500;700&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Fira+Code:wght@500;700&display=swap"
         rel="stylesheet">
+
     <style>
         :root {
-            --bg-body: #020617;
-            --bg-card: #0f172a;
             --primary: #6366f1;
-            --accent: #10b981;
-            --danger: #f43f5e;
+            --primary-glow: rgba(99, 102, 241, 0.6);
+            --bg-dark: #070b14;
+            --glass: rgba(15, 23, 42, 0.6);
+            --glass-border: rgba(255, 255, 255, 0.1);
             --text-main: #f8fafc;
             --text-dim: #94a3b8;
-            --border: rgba(255, 255, 255, 0.08);
-            --neon-glow: rgba(99, 102, 241, 0.4);
+            --danger: #ef4444;
+            --success: #10b981;
+            --warn: #f59e0b;
         }
 
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
-            font-family: 'Inter', sans-serif;
         }
 
         body {
-            background-color: var(--bg-body);
+            background-color: var(--bg-dark);
             color: var(--text-main);
             height: 100vh;
-            overflow: hidden;
             display: flex;
-            flex-direction: column;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
         }
 
-        #matrixBg {
+        /* --- MATRIX BACKGROUND --- */
+        #codeCanvas {
             position: fixed;
             top: 0;
             left: 0;
             width: 100%;
             height: 100%;
             z-index: -1;
-            opacity: 0.12;
+            opacity: 0.15;
         }
 
-        /* --- TERMINAL REDIRECT LOCK --- */
-        #terminalOverlay {
-            position: fixed;
-            inset: 0;
-            background: var(--bg-body);
-            z-index: 10000;
-            display: none;
+        /* --- LAYOUT --- */
+        .layout-grid {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* --- SIDEBAR --- */
+        .sidebar {
+            background: var(--glass);
+            border-right: 1px solid var(--glass-border);
+            backdrop-filter: blur(20px);
+            padding: 2rem;
+            display: flex;
             flex-direction: column;
-            align-items: center;
-            justify-content: center;
+            gap: 2rem;
+            z-index: 10;
         }
 
-        header {
-            height: 60px;
-            background: rgba(15, 23, 42, 0.8);
-            backdrop-filter: blur(15px);
-            border-bottom: 1px solid var(--border);
+        .brand {
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            padding: 0 2.5rem;
-            z-index: 100;
+            gap: 12px;
+            font-family: 'Fira Code', monospace;
+            font-weight: 700;
+            color: var(--primary);
+            font-size: 0.9rem;
+            letter-spacing: 1px;
         }
 
-        .progress-container {
-            width: 40%;
-            height: 6px;
-            background: rgba(255, 255, 255, 0.05);
-            border-radius: 20px;
-            overflow: hidden;
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--primary);
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--primary);
+            animation: dotPulse 2s infinite;
         }
 
-        #progressBar {
-            width: 0%;
-            height: 100%;
-            background: linear-gradient(90deg, var(--primary), #818cf8);
-            transition: 0.6s;
-        }
-
-        main {
-            display: grid;
-            grid-template-columns: 460px 1fr;
-            flex: 1;
-            overflow: hidden;
-        }
-
-        /* --- CAMERA & QUESTION PANEL --- */
-        .left-panel {
-            background: rgba(15, 23, 42, 0.7);
-            border-right: 1px solid var(--border);
-            padding: 2rem;
-            overflow-y: auto;
-            backdrop-filter: blur(10px);
-        }
-
-        .camera-box {
-            width: 100%;
-            height: 260px;
-            background: #000;
-            border-radius: 24px;
-            border: 1px solid var(--border);
-            overflow: hidden;
+        /* --- CAMERA HUD --- */
+        .cam-container {
             position: relative;
-            margin-bottom: 2rem;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+            width: 100%;
+            aspect-ratio: 4/3;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--glass-border);
+            background: #000;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+            transition: border 0.2s;
         }
 
-        #userCam {
+        /* Strict Mode Error State */
+        .cam-container.error-border {
+            border: 2px solid var(--danger);
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.5);
+        }
+
+        #videoFeed {
             width: 100%;
             height: 100%;
             object-fit: cover;
             transform: scaleX(-1);
+            opacity: 0.85;
         }
 
-        .pose-overlay {
+        /* Guides hidden for professional look but kept structure */
+        .face-guide,
+        .grid-line,
+        .grid-v,
+        .grid-h {
+            display: none !important;
+        }
+
+        .hud-top {
             position: absolute;
-            top: 15px;
-            left: 15px;
-            padding: 6px 14px;
-            border-radius: 100px;
+            top: 12px;
+            left: 12px;
+            right: 12px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .hud-badge {
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid var(--glass-border);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-family: 'Fira Code', monospace;
             font-size: 0.65rem;
-            font-weight: 800;
-            background: rgba(0, 0, 0, 0.7);
+            color: var(--primary);
             display: flex;
             align-items: center;
-            gap: 8px;
-            border: 1px solid var(--border);
+            gap: 6px;
         }
 
-        .dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: var(--accent);
-        }
-
-        .dot.warning {
+        .rec-dot {
+            width: 6px;
+            height: 6px;
             background: var(--danger);
-            box-shadow: 0 0 10px var(--danger);
+            border-radius: 50%;
+            animation: blink 1s infinite;
         }
 
-        /* --- RESPONSE WORKSPACE --- */
-        .workspace-panel {
-            padding: 1.5rem;
+        .hud-bottom {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(to top, #000, transparent);
+            padding: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+
+        .metric-label {
+            font-size: 0.6rem;
+            color: var(--text-dim);
+            font-family: 'Fira Code';
+            margin-bottom: 2px;
+        }
+
+        .metric-val {
+            font-family: 'Fira Code';
+            font-size: 0.85rem;
+            color: var(--success);
+            font-weight: 700;
+        }
+
+        .metric-val.warn {
+            color: var(--danger);
+            animation: shake 0.5s;
+        }
+
+        .metric-val.search {
+            color: var(--warn);
+        }
+
+        .context-box {
+            margin-top: auto;
+            border-top: 1px solid var(--glass-border);
+            padding-top: 1.5rem;
+        }
+
+        .context-title {
+            font-family: 'Fira Code';
+            font-size: 0.7rem;
+            color: var(--text-dim);
+            margin-bottom: 10px;
+        }
+
+        .skill-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .tag {
+            font-family: 'Fira Code';
+            font-size: 0.7rem;
+            background: rgba(99, 102, 241, 0.1);
+            color: var(--primary);
+            padding: 4px 8px;
+            border-radius: 4px;
+            border: 1px solid rgba(99, 102, 241, 0.2);
+        }
+
+        /* --- MAIN STAGE --- */
+        .main-stage {
             display: flex;
             flex-direction: column;
-            background: #070b14;
+            align-items: center;
+            justify-content: center;
+            padding: 4rem;
             position: relative;
         }
 
-        .editor-container {
-            flex: 1;
-            background: rgba(30, 41, 59, 0.2);
-            border-radius: 28px;
-            border: 1px solid var(--border);
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-            backdrop-filter: blur(20px);
-        }
-
-        .editor-header {
-            background: rgba(30, 41, 59, 0.4);
-            padding: 18px 28px;
+        .top-info {
+            position: absolute;
+            top: 2rem;
+            width: 100%;
+            padding: 0 4rem;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            border-bottom: 1px solid var(--border);
         }
 
-        #userVisualizer {
+        .phase-badge {
+            font-family: 'Fira Code';
+            background: var(--glass);
+            border: 1px solid var(--glass-border);
+            padding: 8px 16px;
+            border-radius: 100px;
+            font-size: 0.8rem;
+            color: var(--text-dim);
+        }
+
+        .timer {
+            font-family: 'Fira Code';
+            font-size: 1.2rem;
+            color: var(--primary);
+            font-weight: 700;
+        }
+
+        .q-wrapper {
+            max-width: 900px;
+            text-align: center;
+            min-height: 150px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 2rem;
+        }
+
+        .q-text {
+            font-size: 2.5rem;
+            font-weight: 800;
+            letter-spacing: -1px;
+            background: linear-gradient(to right, #fff, var(--text-dim));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            line-height: 1.2;
+        }
+
+        .vis-pill {
             width: 120px;
-            height: 40px;
-            display: none;
-        }
-
-        textarea {
-            flex: 1;
-            background: transparent;
-            border: none;
-            color: #e2e8f0;
-            padding: 35px;
-            font-size: 1.15rem;
-            resize: none;
-            outline: none;
-            line-height: 1.7;
-        }
-
-        /* --- AI AVATAR RIPPLES --- */
-        .avatar-wrapper {
-            position: absolute;
-            bottom: 80px;
-            right: 40px;
-            width: 240px;
-            height: 240px;
+            height: 36px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--glass-border);
+            border-radius: 100px;
+            margin-bottom: 2rem;
             display: flex;
             align-items: center;
             justify-content: center;
+            backdrop-filter: blur(5px);
         }
 
-        .ripple-container {
-            position: absolute;
+        canvas#waveCanvas {
             width: 100%;
             height: 100%;
-            pointer-events: none;
+            opacity: 0.8;
         }
 
-        .ripple {
-            position: absolute;
-            border: 2px solid var(--primary);
-            border-radius: 50%;
-            opacity: 0;
-            width: 200px;
-            height: 200px;
-            left: 20px;
-            top: 20px;
-        }
-
-        .speaking .ripple {
-            animation: smoothRipple 2s infinite cubic-bezier(0.36, 0.11, 0.89, 0.32);
-        }
-
-        @keyframes smoothRipple {
-            0% {
-                transform: scale(1);
-                opacity: 0.8;
-                border-width: 4px;
-            }
-
-            100% {
-                transform: scale(1.6);
-                opacity: 0;
-                border-width: 1px;
-            }
-        }
-
-        .avatar-box {
-            width: 200px;
-            height: 200px;
-            border-radius: 50%;
-            border: 4px solid var(--bg-body);
-            overflow: hidden;
-            z-index: 5;
-            box-shadow: 0 0 40px rgba(0, 0, 0, 0.6);
-        }
-
-        .avatar-img {
+        .input-glass {
             width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-
-        .action-bar {
-            height: 90px;
-            background: var(--bg-card);
-            border-top: 1px solid var(--border);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 0 4rem;
-            z-index: 100;
-        }
-
-        .btn {
-            padding: 14px 35px;
-            border-radius: 14px;
-            font-weight: 800;
-            cursor: pointer;
-            border: none;
+            max-width: 900px;
+            height: 200px;
+            background: var(--glass);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            padding: 2rem;
+            backdrop-filter: blur(20px);
+            position: relative;
             transition: 0.3s;
+        }
+
+        .input-glass:focus-within {
+            border-color: var(--primary);
+            box-shadow: 0 0 30px rgba(99, 102, 241, 0.1);
+        }
+
+        textarea {
+            width: 100%;
+            height: 100%;
+            background: transparent;
+            border: none;
+            color: var(--text-main);
+            font-size: 1.2rem;
+            font-family: 'Inter', sans-serif;
+            resize: none;
+            outline: none;
+            line-height: 1.6;
+        }
+
+        textarea::placeholder {
+            color: rgba(148, 163, 184, 0.5);
+        }
+
+        /* Toast Alert */
+        .toast {
+            position: absolute;
+            bottom: 120px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(239, 68, 68, 0.9);
+            border: 1px solid var(--danger);
+            color: #fff;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-family: 'Fira Code';
+            font-size: 0.9rem;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            backdrop-filter: blur(10px);
+            z-index: 50;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        .controls {
+            margin-top: 2rem;
+            width: 100%;
+            max-width: 900px;
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 2rem;
+        }
+
+        .btn-ghost {
+            background: transparent;
+            border: 1px solid var(--glass-border);
+            color: var(--text-dim);
+            padding: 1rem 2rem;
+            border-radius: 8px;
+            font-family: 'Fira Code';
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        .btn-ghost:hover {
+            border-color: var(--text-main);
+            color: var(--text-main);
         }
 
         .btn-primary {
             background: var(--primary);
             color: white;
-            box-shadow: 0 8px 20px var(--primary-glow);
+            border: none;
+            padding: 1rem 3rem;
+            border-radius: 8px;
+            font-weight: 700;
+            font-family: 'Inter';
+            cursor: pointer;
+            transition: 0.3s;
+            box-shadow: 0 0 20px rgba(99, 102, 241, 0.4);
+        }
+
+        .btn-primary:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 40px rgba(99, 102, 241, 0.6);
         }
 
         .btn-primary:disabled {
-            opacity: 0.2;
+            opacity: 0.5;
             cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+            filter: grayscale(1);
+        }
+
+        .mic-container {
+            position: relative;
+            width: 80px;
+            height: 80px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .mic-btn {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            background: var(--bg-dark);
+            border: 2px solid var(--glass-border);
+            color: var(--text-main);
+            cursor: pointer;
+            transition: 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2;
+        }
+
+        .mic-btn:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+            transform: scale(1.1);
+        }
+
+        .mic-btn.active {
+            border-color: var(--danger);
+            color: var(--danger);
+            animation: ripple 1.5s infinite;
+        }
+
+        .mic-btn svg {
+            width: 30px;
+            height: 30px;
+        }
+
+        @keyframes dotPulse {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.3;
+            }
+        }
+
+        @keyframes blink {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0;
+            }
+        }
+
+        @keyframes ripple {
+            0% {
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
+            }
+
+            70% {
+                box-shadow: 0 0 0 15px transparent;
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 transparent;
+            }
+        }
+
+        @keyframes shake {
+
+            0%,
+            100% {
+                transform: translateX(0);
+            }
+
+            25% {
+                transform: translateX(-2px);
+            }
+
+            75% {
+                transform: translateX(2px);
+            }
         }
     </style>
 </head>
 
 <body>
 
-    <div id="terminalOverlay">
-        <div style="font-family: 'Fira Code'; color: var(--primary); font-size: 1.5rem; margin-bottom: 20px;">[
-            SESSION_COMPLETE ]</div>
-        <p style="color: var(--text-dim);">Analyzing Behavior and Logic Patterns...</p>
-    </div>
+    <canvas id="codeCanvas"></canvas>
 
-    <canvas id="matrixBg"></canvas>
-
-    <header>
-        <div style="font-weight: 800; color: var(--accent); font-size: 0.75rem; letter-spacing: 2px;">● NEURAL
-            FEED_ACTIVE</div>
-        <div class="progress-container">
-            <div id="progressBar"></div>
-        </div>
-        <div id="timer" style="font-family: 'Fira Code'; font-weight: 700;">08:00</div>
-    </header>
-
-    <main>
-        <section class="left-panel">
-            <div class="camera-box">
-                <video id="userCam" autoplay playsinline muted></video>
-                <div class="pose-overlay">
-                    <div id="poseDot" class="dot"></div><span id="poseLabel">MONITORING...</span>
+    <div class="layout-grid">
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="pulse-dot"></div> MOCKPREP.PRO
+            </div>
+            <div class="cam-container" id="camBox">
+                <video id="videoFeed" autoplay muted></video>
+                <canvas id="procCtx" style="display:none;"></canvas>
+                <div class="hud-top">
+                    <div class="hud-badge">
+                        <div class="rec-dot" id="recDot"></div> REC
+                    </div>
+                    <div class="hud-badge" id="lightBadge">LUX: OK</div>
                 </div>
-            </div>
-            <div class="question-content">
-                <div style="margin-bottom: 10px;"><span id="qNum" class="badge"
-                        style="background:rgba(255,255,255,0.05); color:var(--text-dim); padding: 4px 10px; border-radius: 6px; font-size: 0.7rem;">STEP
-                        01</span></div>
-                <h2 id="qTitle" style="margin-bottom: 1rem; font-weight: 800;">Initiating...</h2>
-                <p id="qDesc" style="color: var(--text-dim); font-size: 0.9rem; line-height: 1.6;">Maintain posture and
-                    clear articulation for high scores.</p>
-            </div>
-        </section>
-
-        <section class="workspace-panel">
-            <div class="editor-container">
-                <div class="editor-header">
-                    <span style="font-size: 0.7rem; font-weight: 800; color: var(--text-dim);">COMMAND CONSOLE</span>
-                    <div style="display:flex; align-items:center; gap:15px;">
-                        <canvas id="userVisualizer"></canvas>
-                        <button id="startBtn" class="btn"
-                            style="background:var(--accent); color:white; font-size:0.7rem; padding: 8px 16px;"
-                            onclick="toggleMic(true)">Start Mic</button>
-                        <button id="stopBtn" class="btn"
-                            style="background:var(--danger); color:white; font-size:0.7rem; padding: 8px 16px; display:none;"
-                            onclick="toggleMic(false)">Stop Mic</button>
+                <div class="hud-bottom">
+                    <div>
+                        <div class="metric-label">STATUS</div>
+                        <div class="metric-val" id="postureVal">CALIBRATING</div>
+                    </div>
+                    <div style="text-align:right;">
+                        <div class="metric-label">CENTERING</div>
+                        <div class="metric-val" id="subjectVal">--</div>
                     </div>
                 </div>
-                <textarea id="answerArea" oninput="validate()" placeholder="Interviewer is speaking..."></textarea>
             </div>
-            <div class="avatar-wrapper" id="avatarContainer">
-                <div class="ripple-container">
-                    <div class="ripple"></div>
-                    <div class="ripple"></div>
-                </div>
-                <div class="avatar-box"><img id="avatarImg" class="avatar-img" src="" alt="AI"></div>
+            <div class="context-box">
+                <div class="context-title">DETECTED SKILLS</div>
+                <div class="skill-tags" id="skillContainer">Loading...</div>
             </div>
-        </section>
-    </main>
+        </aside>
 
-    <footer class="action-bar">
-        <button class="btn" style="background:transparent; color:var(--text-dim); border:1px solid var(--border)"
-            onclick="confirmExit()">Abort Session</button>
-        <div style="display:flex; gap:1.5rem">
-            <button class="btn" style="background:transparent; color:white; border:1px solid var(--border)"
-                onclick="handleSkip()">Skip</button>
-            <button class="btn btn-primary" id="submitBtn" onclick="handleSubmit()" disabled>Submit Response</button>
-        </div>
-    </footer>
+        <main class="main-stage">
+            <div class="top-info">
+                <div class="phase-badge" id="qCount">INIT_SEQUENCE</div>
+                <div class="timer" id="timer">00:00</div>
+            </div>
+
+            <div class="q-wrapper">
+                <h1 class="q-text" id="qDisplay">Initializing Neural Interface...</h1>
+            </div>
+
+            <div class="vis-pill"><canvas id="waveCanvas"></canvas></div>
+
+            <div class="input-glass">
+                <textarea id="ansInput" placeholder="Press Microphone to Start Speaking..."></textarea>
+                <div class="toast" id="alertBox">⚠️ ALERT</div>
+            </div>
+
+            <div class="controls">
+                <button type="button" class="btn-ghost" id="skipBtn" onclick="skipQ(event)">SKIP_SEGMENT</button>
+
+                <div class="mic-container">
+                    <button type="button" class="mic-btn" id="micBtn" onclick="toggleMic()">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                        </svg>
+                    </button>
+                </div>
+
+                <button type="button" class="btn-primary" id="submitBtn" onclick="submitAnswer(event)">COMMIT
+                    RESPONSE</button>
+            </div>
+        </main>
+    </div>
 
     <script>
-        const state = {
-            questions: [], currentIndex: 0, responses: [], timer: 480,
-            subject: localStorage.getItem("session_subject") || "python",
-            persona: localStorage.getItem("session_persona") || "Lady",
-            isRecording: false, currentPostureScore: 100, isSessionDead: false
-        };
+        let questions = [], curr = 0, recognition, micOn = false, timerInt, secs = 0, audioCtx, analyser, dataArray;
+        const USER_ID = sessionStorage.getItem('enrollment') || "GUEST"; // Get User ID
 
-        const synth = window.speechSynthesis;
-        const SpeechRecognition = window.webkitSpeechRecognition || window.SpeechRecognition;
-        let recognition = SpeechRecognition ? new SpeechRecognition() : null;
-        let audioCtx, analyser, stream, canvasCtx, canvas, camera, timerInterval;
-
-        // --- 🤖 1. AI POSTURE (Mediapipe) ---
-        const pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}` });
-        pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
-        pose.onResults((results) => {
-            if (state.isSessionDead || !results.poseLandmarks) return;
-            const lSh = results.poseLandmarks[11], rSh = results.poseLandmarks[12], nose = results.poseLandmarks[0];
-            const tilt = Math.abs(lSh.y - rSh.y), head = nose.y - ((lSh.y + rSh.y) / 2);
-            const dot = document.getElementById('poseDot'), label = document.getElementById('poseLabel');
-            if (tilt > 0.08 || head > -0.04) {
-                dot.className = "dot warning"; label.innerText = "POSTURE ALERT";
-                state.currentPostureScore = Math.max(0, state.currentPostureScore - 0.2);
-            } else { dot.className = "dot"; label.innerText = "OPTIMAL POSTURE"; }
+        document.addEventListener('DOMContentLoaded', async () => {
+            await initMedia();
+            loadSkills();
+            checkSessionAndLoad(); // 🛡️ REFRESH PROOF
+            initMatrix();
         });
 
-        // --- 🧠 2. CORE SESSION LOGIC ---
-        document.addEventListener("DOMContentLoaded", () => {
-            initMatrix(); updateAvatar(); initSession(); startTimer();
-            canvas = document.getElementById('userVisualizer'); canvasCtx = canvas.getContext('2d');
-            const camVideo = document.getElementById('userCam');
-            camera = new Camera(camVideo, { onFrame: async () => { if (!state.isSessionDead) await pose.send({ image: camVideo }); }, width: 640, height: 480 });
-            camera.start();
-        });
+        // --- SESSION PERSISTENCE ---
+        function checkSessionAndLoad() {
+            const savedQs = sessionStorage.getItem('active_questions');
+            const savedIdx = sessionStorage.getItem('active_index');
 
-        async function initSession() {
+            if (savedQs && savedIdx && parseInt(savedIdx) > 0) {
+                // If mid-session, resume
+                questions = JSON.parse(savedQs);
+                curr = parseInt(savedIdx);
+                render();
+            } else {
+                // If new or index is 0, fetch fresh
+                fetchQ();
+            }
+        }
+
+        async function fetchQ() {
+            const s = JSON.parse(sessionStorage.getItem('candidate_skills') || '[]');
+            const p = sessionStorage.getItem('session_persona') || 'Formal';
+
             try {
-                const res = await fetch(`http://localhost:5000/api/question-set?subject=${state.subject}`);
-                const data = await res.json();
-                state.questions = data.sort(() => 0.5 - Math.random()).slice(0, 10);
-            } catch (e) {
-                state.questions = [{ question: "Explain data structures.", keywords: ["organizing", "storing"], answer: "A way to organize and store data.", type: "theory" }];
-            }
-            renderQuestion();
-        }
+                const r = await fetch('http://127.0.0.1:5000/api/generate-questions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ skills: s, persona: p })
+                });
+                questions = await r.json();
+                if (!Array.isArray(questions)) questions = [];
+                if (questions.length < 1) throw new Error("No Qs");
 
-        function renderQuestion() {
-            if (state.isSessionDead || state.currentIndex >= state.questions.length) return;
-            const q = state.questions[state.currentIndex];
-            toggleMic(false);
-            document.getElementById('answerArea').value = "";
-            document.getElementById('submitBtn').disabled = true;
-            document.getElementById('qNum').innerText = `STEP 0${state.currentIndex + 1}`;
-            document.getElementById('qTitle').innerText = q.question;
-            document.getElementById('progressBar').style.width = `${((state.currentIndex + 1) / state.questions.length) * 100}%`;
-            state.currentPostureScore = 100;
-            if (q.type.toLowerCase() === 'theory') speak(q.question);
-        }
-
-        function handleSubmit() {
-            if (state.isSessionDead) return;
-            const q = state.questions[state.currentIndex];
-            state.responses.push({
-                question: q.question, userAnswer: document.getElementById('answerArea').value,
-                keywords: q.keywords, expected: q.answer, postureScore: Math.round(state.currentPostureScore)
-            });
-
-            // Loop Guard: Check if index is at the final question (9 for 10 q's)
-            if (state.currentIndex >= state.questions.length - 1) {
-                finalizeAndRedirect();
-            } else {
-                state.currentIndex++;
-                renderQuestion();
+                // Save new session
+                sessionStorage.setItem('active_questions', JSON.stringify(questions));
+                sessionStorage.setItem('active_index', 0);
+                render();
+            } catch {
+                // Fallback
+                questions = [{ question: "Explain TCP vs UDP.", answer: "TCP reliable, UDP fast." }];
+                sessionStorage.setItem('active_questions', JSON.stringify(questions));
+                render();
             }
         }
 
-        function handleSkip() {
-            if (state.isSessionDead) return;
-            const q = state.questions[state.currentIndex];
-            state.responses.push({ userAnswer: "SKIPPED", question: q.question, keywords: q.keywords, expected: q.answer, postureScore: 0 });
-            if (state.currentIndex >= state.questions.length - 1) finalizeAndRedirect();
-            else { state.currentIndex++; renderQuestion(); }
+        function render() {
+            if (curr >= questions.length) return finish();
+            sessionStorage.setItem('active_index', curr); // Save progress
+
+            const q = questions[curr];
+            document.getElementById('qDisplay').innerText = q.question;
+            document.getElementById('qCount').innerText = `SEQ ${String(curr + 1).padStart(2, '0')} / ${questions.length}`;
+            document.getElementById('ansInput').value = "";
+            document.getElementById('ansInput').placeholder = "Press Microphone to Start Speaking...";
+
+            if (window.speechSynthesis) {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(q.question);
+                u.rate = 1.05; u.pitch = 0.9;
+                window.speechSynthesis.speak(u);
+            }
+
+            startTimer();
+            const sb = document.getElementById('submitBtn'), sk = document.getElementById('skipBtn');
+            sb.disabled = false; sb.innerText = "COMMIT RESPONSE";
+            sk.disabled = false; sk.innerText = "SKIP_SEGMENT";
         }
 
-        function finalizeAndRedirect() {
-            state.isSessionDead = true; // Kills frame processing immediately
-            document.getElementById('terminalOverlay').style.display = 'flex';
+        // --- SUBMIT LOGIC ---
+        async function submitAnswer(event) {
+            if (event) { event.preventDefault(); event.stopPropagation(); }
 
-            // hardware shutdown
-            synth.cancel();
-            if (camera) camera.stop();
-            if (stream) stream.getTracks().forEach(track => track.stop());
-            clearInterval(timerInterval);
+            const inp = document.getElementById('ansInput').value.trim();
+            // Block empty
+            if (inp.length === 0) {
+                triggerAlert("⚠️ INPUT REQUIRED: Please answer or Skip.");
+                return;
+            }
+            // Auto Mic Off
+            if (micOn) toggleMic();
 
-            // Clear state from memory to prevent loopback
-            state.questions = [];
-            state.currentIndex = -1;
+            const sb = document.getElementById('submitBtn'), cq = questions[curr];
+            sb.disabled = true; sb.innerText = "PROCESSING...";
 
-            sessionStorage.setItem("interview_results", JSON.stringify(state.responses));
-
-            // Force history replace redirect
-            setTimeout(() => {
-                window.location.replace("result.html");
-            }, 1500);
+            try {
+                await fetch('http://127.0.0.1:5000/api/evaluate-answer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        userId: USER_ID, // Send User ID
+                        question: cq.question,
+                        userAnswer: inp,
+                        expectedAnswer: cq.answer || cq.ideal_answer || ""
+                    })
+                });
+            } catch (e) { console.error(e); }
+            curr++; render();
         }
 
-        // --- 🎙️ 3. AUDIO ENGINE ---
-        async function toggleMic(on) {
-            if (state.isSessionDead) return;
-            const startBtn = document.getElementById('startBtn'), stopBtn = document.getElementById('stopBtn'), viz = document.getElementById('userVisualizer');
-            if (on) {
-                try {
-                    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                    if (audioCtx.state === 'suspended') await audioCtx.resume();
-                    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                    analyser = audioCtx.createAnalyser();
-                    audioCtx.createMediaStreamSource(stream).connect(analyser);
-                    if (recognition) {
-                        recognition.start();
-                        recognition.onresult = (e) => {
-                            let t = '';
-                            for (let i = e.resultIndex; i < e.results.length; i++) t += e.results[i][0].transcript;
-                            document.getElementById('answerArea').value = t; validate();
-                        };
+        // --- SKIP LOGIC ---
+        async function skipQ(event) {
+            if (event) { event.preventDefault(); event.stopPropagation(); }
+
+            if (micOn) toggleMic();
+
+            const cq = questions[curr], sk = document.getElementById('skipBtn');
+            sk.disabled = true; sk.innerText = "SKIPPING...";
+
+            try {
+                await fetch('http://127.0.0.1:5000/api/evaluate-answer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        userId: USER_ID, // Send User ID
+                        question: cq.question,
+                        userAnswer: "SKIPPED",
+                        expectedAnswer: cq.answer || cq.ideal_answer || "Answer unavailable"
+                    })
+                });
+            } catch (e) { }
+            curr++; render();
+        }
+
+        function finish() {
+            sessionStorage.removeItem('active_questions');
+            sessionStorage.removeItem('active_index');
+            window.location.href = "result.html";
+        }
+
+        function triggerAlert(msg) {
+            const a = document.getElementById('alertBox');
+            a.innerText = msg; a.style.display = "flex";
+            setTimeout(() => { a.style.display = "none" }, 2000);
+        }
+
+        // --- STRICT POSTURE (CENTER OF MASS) ---
+        function trackPosture() {
+            const v = document.getElementById('videoFeed'), cv = document.getElementById('procCtx'), ct = cv.getContext('2d'), camBox = document.getElementById('camBox');
+            cv.width = 32; cv.height = 24;
+
+            setInterval(() => {
+                ct.drawImage(v, 0, 0, 32, 24);
+                const d = ct.getImageData(0, 0, 32, 24);
+                let xMass = 0, totalMass = 0, brightSum = 0;
+
+                // Calculate Mass
+                for (let y = 0; y < 24; y++) {
+                    for (let x = 0; x < 32; x++) {
+                        let i = (y * 32 + x) * 4;
+                        let b = (d.data[i] + d.data[i + 1] + d.data[i + 2]) / 3;
+                        brightSum += b;
+                        if (b > 30) { xMass += x * b; totalMass += b; }
                     }
-                    state.isRecording = true; startBtn.style.display = 'none'; stopBtn.style.display = 'block'; viz.style.display = 'block'; draw();
-                } catch (err) { console.error(err); }
+                }
+
+                const lux = brightSum / (32 * 24);
+                const lb = document.getElementById('lightBadge');
+                lb.innerText = lux < 30 ? "LUX: LOW" : "LUX: OK";
+                lb.style.color = lux < 30 ? "#ef4444" : "#6366f1";
+
+                const pv = document.getElementById('postureVal'), sv = document.getElementById('subjectVal');
+                let status = "OK";
+
+                if (totalMass < 5000) {
+                    status = "MISSING"; sv.innerText = "NO SUBJECT"; sv.className = "metric-val warn"; triggerAlert("⚠️ RETURN TO FRAME");
+                } else {
+                    const centerX = xMass / totalMass; // Ideal is 16
+                    // Strict: 14.5 to 17.5
+                    if (centerX < 14.5) {
+                        status = "OFF"; sv.innerText = "MOVE LEFT <<"; sv.className = "metric-val warn"; triggerAlert("⚠️ MOVE LEFT");
+                    } else if (centerX > 17.5) {
+                        status = "OFF"; sv.innerText = ">> MOVE RIGHT"; sv.className = "metric-val warn"; triggerAlert("⚠️ MOVE RIGHT");
+                    } else {
+                        sv.innerText = "CENTERED"; sv.className = "metric-val";
+                    }
+                }
+
+                if (status !== "OK") {
+                    pv.innerText = "FAIL"; pv.className = "metric-val warn"; camBox.classList.add('error-border');
+                } else {
+                    pv.innerText = "OPTIMAL"; pv.className = "metric-val"; camBox.classList.remove('error-border');
+                }
+            }, 300);
+        }
+
+        async function initMedia() {
+            try {
+                const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                document.getElementById('videoFeed').srcObject = s;
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioCtx.createAnalyser();
+                const src = audioCtx.createMediaStreamSource(s);
+                src.connect(analyser);
+                analyser.fftSize = 64;
+                dataArray = new Uint8Array(analyser.frequencyBinCount);
+                drawWave();
+                trackPosture();
+            } catch (e) { console.error(e) }
+        }
+
+        function loadSkills() {
+            let s = ["General"];
+            try { const raw = sessionStorage.getItem('candidate_skills'); if (raw) s = JSON.parse(raw); } catch (e) { }
+            document.getElementById('skillContainer').innerHTML = s.map(t => `<div class="tag">${t}</div>`).join('');
+        }
+
+        function drawWave() {
+            requestAnimationFrame(drawWave);
+            analyser.getByteFrequencyData(dataArray);
+            const c = document.getElementById('waveCanvas'), x = c.getContext('2d');
+            c.width = c.offsetWidth; c.height = c.offsetHeight;
+            x.clearRect(0, 0, c.width, c.height);
+            const w = (c.width / dataArray.length) * 1.5;
+            let l = (c.width - (dataArray.length * w)) / 2;
+            for (let i = 0; i < dataArray.length; i++) {
+                const v = dataArray[i], h = (v / 255) * 25;
+                x.fillStyle = `rgba(99, 102, 241, ${v > 10 ? 0.9 : 0.2})`;
+                x.beginPath(); x.arc(l, c.height / 2, h / 2 + 2, 0, Math.PI * 2); x.fill(); l += w + 2
+            }
+        }
+
+        if ('webkitSpeechRecognition' in window) {
+            recognition = new webkitSpeechRecognition();
+            recognition.continuous = true; recognition.interimResults = true;
+            recognition.onresult = (e) => {
+                let s = ""; for (let i = e.resultIndex; i < e.results.length; ++i) if (e.results[i].isFinal) s += e.results[i][0].transcript + " ";
+                const el = document.getElementById('ansInput'); el.value += s; el.scrollTop = el.scrollHeight;
+            }
+        }
+
+        function toggleMic() {
+            const b = document.getElementById('micBtn'), sb = document.getElementById('submitBtn');
+            if (!micOn) {
+                recognition.start(); micOn = true; b.classList.add('active');
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                sb.disabled = true; sb.innerText = "RECORDING...";
             } else {
-                if (stream) stream.getTracks().forEach(t => t.stop());
-                if (recognition) recognition.stop();
-                state.isRecording = false; startBtn.style.display = 'block'; stopBtn.style.display = 'none'; viz.style.display = 'none';
+                recognition.stop(); micOn = false; b.classList.remove('active');
+                sb.disabled = false; sb.innerText = "COMMIT RESPONSE";
             }
         }
 
-        function draw() {
-            if (!state.isRecording || state.isSessionDead) return;
-            requestAnimationFrame(draw); analyser.fftSize = 64; const data = new Uint8Array(analyser.frequencyBinCount); analyser.getByteFrequencyData(data);
-            canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
-            for (let i = 0; i < data.length / 2; i++) {
-                const barH = (data[i] / 255) * canvas.height; canvasCtx.fillStyle = '#6366f1';
-                canvasCtx.fillRect(canvas.width / 2 + (i * 7), (canvas.height - barH) / 2, 4, barH);
-                canvasCtx.fillRect(canvas.width / 2 - (i * 7), (canvas.height - barH) / 2, 4, barH);
-            }
+        function startTimer() {
+            clearInterval(timerInt); secs = 0;
+            timerInt = setInterval(() => {
+                secs++;
+                const m = Math.floor(secs / 60).toString().padStart(2, '0'), s = (secs % 60).toString().padStart(2, '0');
+                document.getElementById('timer').innerText = `${m}:${s}`
+            }, 1000)
         }
 
-        function speak(text) { if (state.isSessionDead) return; synth.cancel(); const msg = new SpeechSynthesisUtterance(text); const voices = synth.getVoices(); msg.voice = voices.find(v => v.name.includes(state.persona === 'Lady' ? 'Female' : 'Male')) || voices[0]; const box = document.getElementById('avatarContainer'); msg.onstart = () => box.classList.add('speaking'); msg.onend = () => box.classList.remove('speaking'); synth.speak(msg); }
-        function validate() { document.getElementById('submitBtn').disabled = document.getElementById('answerArea').value.trim().length < 8; }
-        function startTimer() { timerInterval = setInterval(() => { if (!state.isSessionDead) { state.timer--; let m = Math.floor(state.timer / 60), s = state.timer % 60; document.getElementById('timer').innerText = `${m}:${s < 10 ? '0' : ''}${s}`; if (state.timer <= 0) finalizeAndRedirect(); } }, 1000); }
-        function updateAvatar() { document.getElementById('avatarImg').src = state.persona === 'Lady' ? "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=600" : "https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&q=80&w=600"; }
-        function initMatrix() { const c = document.getElementById('matrixBg'), ctx = c.getContext('2d'); c.width = window.innerWidth; c.height = window.innerHeight; const drops = Array(Math.floor(c.width / 16)).fill(1); setInterval(() => { ctx.fillStyle = "rgba(2, 6, 23, 0.1)"; ctx.fillRect(0, 0, c.width, c.height); ctx.fillStyle = "#334155"; drops.forEach((y, i) => { ctx.fillText(Math.random() > 0.5 ? "0" : "1", i * 16, y * 16); if (y * 16 > c.height && Math.random() > 0.975) drops[i] = 0; drops[i]++; }); }, 33); }
-        function confirmExit() { if (confirm("Terminate Session? Data will be lost.")) window.location.href = "main.html"; }
+        function initMatrix() {
+            const c = document.getElementById('codeCanvas'), x = c.getContext('2d');
+            c.width = window.innerWidth; c.height = window.innerHeight;
+            const d = Array(Math.floor(c.width / 20)).fill(1);
+            setInterval(() => {
+                x.fillStyle = "rgba(7, 11, 20, 0.1)"; x.fillRect(0, 0, c.width, c.height);
+                x.fillStyle = "#1e293b"; x.font = "14px monospace";
+                d.forEach((y, i) => {
+                    x.fillText(Math.random() > 0.5 ? "1" : "0", i * 20, y * 20);
+                    if (y * 20 > c.height && Math.random() > 0.99) d[i] = 0; d[i]++
+                })
+            }, 50)
+        }
     </script>
 </body>
 

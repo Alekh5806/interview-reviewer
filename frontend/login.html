@@ -428,7 +428,7 @@ function togglePassword() {
 
                 if (response.ok && data.success) {
                     sessionStorage.setItem('isLoggedIn', 'true');
-                    sessionStorage.setItem('userEnrollment', enrollment);
+                    sessionStorage.setItem('enrollment', enrollment);
                     overlay.style.display = 'flex';
                     setTimeout(() => { window.location.href = 'selection.html'; }, 1500);
                 } else {
