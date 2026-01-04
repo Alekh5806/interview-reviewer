@@ -47,7 +47,8 @@
             width: 100%;
             height: 100%;
             z-index: -1;
-            opacity: 0.12;
+            /* Changed from 0.12 to 0.3 for better visibility */
+            opacity: 0.3; 
         }
 
         .login-card {
@@ -458,13 +459,20 @@ function togglePassword() {
         const drops = Array(Math.floor(columns)).fill(1);
 
         function draw() {
+            // This creates the fading trail effect
             ctx.fillStyle = "rgba(2, 6, 23, 0.15)";
             ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.fillStyle = "#1e293b";
+
+            // CHANGED: Use your primary color (#6366f1) so the numbers glow
+            // previously it was "#1e293b" which was too dark
+            ctx.fillStyle = "#141553"; 
+            
             ctx.font = fontSize + "px 'Fira Code'";
             for (let i = 0; i < drops.length; i++) {
                 const char = chars[Math.floor(Math.random() * chars.length)];
                 ctx.fillText(char, i * fontSize, drops[i] * fontSize);
+                
+                // Randomly reset drops to create the rain effect
                 if (drops[i] * fontSize > canvas.height && Math.random() > 0.985) drops[i] = 0;
                 drops[i]++;
             }
