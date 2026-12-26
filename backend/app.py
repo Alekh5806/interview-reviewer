@@ -6,13 +6,33 @@ from pypdf import PdfReader
 import openpyxl
 from agent import InterviewAgent 
 
+from pathlib import Path
+from dotenv import load_dotenv
+
+
+# --- ENVIRONMENT CONFIGURATION ---
+
+# Locate the main project directory
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+# Load environment variables from the project root .env file
+load_dotenv(PROJECT_ROOT / ".env")
+
 app = Flask(__name__)
 # Allow CORS for all domains to prevent blocking
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
-# --- 🔑 INITIALIZE AGENT ---
-# ⚠️ REPLACE THIS WITH YOUR ACTUAL GEMINI API KEY
-API_KEY = "AIzaSyCMzfE48Nfwzr5xZhiR-p6OtzwA_9fkU8s" 
+# --- GEMINI API CONFIGURATION ---
+
+API_KEY = os.getenv("GEMINI_API_KEY")
+
+if not API_KEY:
+    raise RuntimeError(
+        "GEMINI_API_KEY is missing. "
+        "Please configure it in the project root .env file."
+    )
+
+# Initialize the Interview Agent
 interviewer = InterviewAgent(API_KEY)
 
 # --- 📂 FILE PATHS ---
