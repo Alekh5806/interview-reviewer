@@ -406,8 +406,8 @@ function togglePassword() {
         // --- 3. BACKEND API INTEGRATION ---
         async function handleLogin(e) {
             e.preventDefault();
-            const enrollment = document.getElementById('enrollment').value;
-            const password = document.getElementById('dob').value;
+            const enrollment = document.getElementById('enrollment').value.trim();
+            const dob = document.getElementById('dob').value.trim();
             const btnText = document.getElementById('btnText');
             const loader = document.getElementById('loader');
             const error = document.getElementById('error-msg');
@@ -421,8 +421,13 @@ function togglePassword() {
             try {
                 const response = await fetch('http://127.0.0.1:5000/api/login', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ enrollment, password })
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        enrollment: enrollment,
+                        dob: dob
+                    })
                 });
 
                 const data = await response.json();

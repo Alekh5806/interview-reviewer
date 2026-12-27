@@ -1,5 +1,7 @@
 import json
 
+from datetime import date, datetime
+
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 
@@ -104,6 +106,59 @@ def get_json_object():
         )
 
     return data, None
+
+
+# ==========================================
+# DATE OF BIRTH NORMALIZATION
+# ==========================================
+
+def normalize_excel_dob(value):
+    """
+    Converts Excel DOB values into a standard date object.
+
+    Supports:
+    1. Excel datetime values
+    2. Python date values
+    3. DD/MM/YYYY string values
+    4. DDMMYYYY string values
+    5. YYYY-MM-DD string values
+
+    Returns:
+        date object if valid, otherwise None.
+    """
+
+    # Case 1: Excel stores DOB as datetime
+    if isinstance(value, datetime):
+        return value.date()
+
+    # Case 2: Value is already a date
+    if isinstance(value, date):
+        return value
+
+    # Case 3: DOB is stored as text
+    if isinstance(value, str):
+
+        value = value.strip()
+
+        supported_formats = [
+            "%d/%m/%Y",
+            "%d%m%Y",
+            "%Y-%m-%d"
+        ]
+
+        for date_format in supported_formats:
+            try:
+                return datetime.strptime(
+                    value,
+                    date_format
+                ).date()
+
+            except ValueError:
+                continue
+
+    # Invalid or unsupported DOB
+    return None
+
 
 
 # --- 🛠️ DATABASE HELPERS ---
@@ -286,21 +341,132 @@ def parse_resume():
         print(f"❌ Resume Error: {e}")
         return jsonify({"skills": ["General"], "experience_level": "Fresher"}), 200
 
+# ==========================================
+# USER LOGIN API
+# ==========================================
+
 @app.route('/api/login', methods=['POST'])
 def login():
-    """Login check against Excel."""
-    data = request.json
+    """
+    Authenticates a candidate using:
+    1. Enrollment number
+    2. Date of birth
+    """
+
+    # Step 1: Validate JSON request
+    data, error_response = get_json_object()
+
+    if error_response:
+        return error_response
+
+    # Step 2: Retrieve login credentials
+    enrollment = data.get("enrollment")
+    dob_input = data.get("dob")
+
+    # Step 3: Validate enrollment number
+    if not isinstance(enrollment, str) or not enrollment.strip():
+        return api_error(
+            "A valid enrollment number is required.",
+            400
+        )
+
+    enrollment = enrollment.strip()
+
+    # Step 4: Validate DOB input
+    if not isinstance(dob_input, str) or not dob_input.strip():
+        return api_error(
+            "Date of birth is required.",
+            400
+        )
+
+    dob_input = dob_input.strip()
+
+    # Step 5: Validate DOB format
+    if len(dob_input) != 8 or not dob_input.isascii() or not dob_input.isdigit():
+        return api_error(
+            "Date of birth must be in DDMMYYYY format.",
+            400
+        )
+
+    # Step 6: Convert submitted DOB into date object
     try:
-        wb = openpyxl.load_workbook(EXCEL_FILE_PATH)
-        sheet = wb.active
-        for row in sheet.iter_rows(min_row=2, values_only=True):
-            # Column 0 is Enrollment/User ID
-            if str(row[0]).strip() == str(data.get('enrollment')).strip():
-                return jsonify({"success": True}), 200
-        return jsonify({"success": False}), 401
-    except Exception as e: 
-        print(f"Login Error: {e}")
-        return jsonify({"success": False}), 500
+        submitted_dob = datetime.strptime(
+            dob_input,
+            "%d%m%Y"
+        ).date()
+
+    except ValueError:
+        return api_error(
+            "Please enter a valid date of birth.",
+            400
+        )
+
+    workbook = None
+
+    try:
+        # Step 7: Load Excel workbook
+        workbook = openpyxl.load_workbook(
+            EXCEL_FILE_PATH,
+            read_only=True,
+            data_only=True
+        )
+
+        sheet = workbook.active
+
+        # Step 8: Check registered candidates
+        for row in sheet.iter_rows(
+            min_row=2,
+            values_only=True
+        ):
+
+            if len(row) < 2:
+                continue
+
+            stored_enrollment = row[0]
+            stored_dob = row[1]
+
+            if stored_enrollment is None or stored_dob is None:
+                continue
+
+            # Compare enrollment number
+            if str(stored_enrollment).strip() != enrollment:
+                continue
+
+            # Normalize stored Excel DOB
+            normalized_dob = normalize_excel_dob(
+                stored_dob
+            )
+
+            # Compare enrollment and DOB
+            if normalized_dob == submitted_dob:
+
+                return api_success(
+                    data={
+                        "enrollment": enrollment
+                    },
+                    message="Login successful.",
+                    status_code=200
+                )
+
+        # Step 9: Invalid credentials
+        return api_error(
+            "Invalid enrollment number or date of birth.",
+            401
+        )
+
+    except Exception:
+        app.logger.exception(
+            "Login verification failed."
+        )
+
+        return api_error(
+            "Unable to verify login at this time.",
+            500
+        )
+
+    finally:
+        if workbook is not None:
+            workbook.close()
 
 if __name__ == "__main__":
     app.run(host='0.0.0.0', port=5000, debug=True)
