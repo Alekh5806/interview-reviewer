@@ -48,6 +48,35 @@ interviewer = InterviewAgent(GEMINI_API_KEY)
 
 
 # ==========================================
+# STANDARD API RESPONSE HELPERS
+# ==========================================
+
+def api_success(data=None, message="Request completed successfully", status_code=200):
+    """
+    Creates a standardized successful API response.
+    """
+
+    return jsonify({
+        "success": True,
+        "message": message,
+        "data": data
+    }), status_code
+
+
+def api_error(message="Something went wrong", status_code=400):
+    """
+    Creates a standardized error API response.
+    """
+
+    return jsonify({
+        "success": False,
+        "message": message,
+        "data": None
+    }), status_code
+
+
+
+# ==========================================
 # REQUEST VALIDATION HELPERS
 # ==========================================
 
@@ -55,31 +84,22 @@ def get_json_object():
     """
     Validates that the incoming request contains
     a valid JSON object.
-
-    Returns:
-        tuple: (data, error_response)
     """
 
-    # Check whether the request uses JSON Content-Type
+    # Check JSON Content-Type
     if not request.is_json:
-        return None, (
-            jsonify({
-                "success": False,
-                "message": "Content-Type must be application/json."
-            }),
+        return None, api_error(
+            "Content-Type must be application/json.",
             415
         )
 
-    # Safely parse the JSON body
+    # Safely parse JSON
     data = request.get_json(silent=True)
 
-    # Make sure the JSON body is an object
+    # Validate JSON object
     if not isinstance(data, dict):
-        return None, (
-            jsonify({
-                "success": False,
-                "message": "Request body must be a valid JSON object."
-            }),
+        return None, api_error(
+            "Request body must be a valid JSON object.",
             400
         )
 
@@ -142,33 +162,34 @@ def clear_session():
     user_id = data.get("userId")
 
     if not isinstance(user_id, str) or not user_id.strip():
-        return jsonify({
-            "success": False,
-            "message": "A valid userId is required."
-        }), 400
+        return api_error(
+            "A valid userId is required.",
+            400
+        )
 
     user_id = user_id.strip()
 
     # Step 3: Load interview history
     db = load_db()
 
-    # Step 4: Check whether an interview history entry exists
+    # Step 4: Check whether interview history exists
     if user_id not in db:
-        return jsonify({
-            "success": False,
-            "message": "No interview history found for this user."
-        }), 404
+        return api_error(
+            "No interview history found for this user.",
+            404
+        )
 
-    # Step 5: Clear the user's history
+    # Step 5: Clear interview history
     db[user_id] = []
 
     save_db(db)
 
-    return jsonify({
-        "success": True,
-        "status": "cleared",
-        "message": "Interview history cleared successfully."
-    }), 200
+    # Step 6: Return standardized success response
+    return api_success(
+        data={"status": "cleared"},
+        message="Interview history cleared successfully.",
+        status_code=200
+    )
 
 @app.route('/api/generate-questions', methods=['POST'])
 def generate_questions():
