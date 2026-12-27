@@ -11,7 +11,8 @@ from .agent import InterviewAgent
 from .config import (
     GEMINI_API_KEY,
     EXCEL_FILE_PATH,
-    HISTORY_FILE_PATH
+    HISTORY_FILE_PATH,
+    FRONTEND_ORIGINS
 )
 
 
@@ -24,7 +25,18 @@ app = Flask(__name__)
 
 # CORS configuration
 # We will restrict allowed origins in a later security step.
-CORS(app, resources={r"/api/*": {"origins": "*"}})
+# ==========================================
+# CORS CONFIGURATION
+# ==========================================
+
+CORS(
+    app,
+    resources={
+        r"/api/*": {
+            "origins": FRONTEND_ORIGINS
+        }
+    }
+)
 
 
 # ==========================================
@@ -32,6 +44,47 @@ CORS(app, resources={r"/api/*": {"origins": "*"}})
 # ==========================================
 
 interviewer = InterviewAgent(GEMINI_API_KEY)
+
+
+
+# ==========================================
+# REQUEST VALIDATION HELPERS
+# ==========================================
+
+def get_json_object():
+    """
+    Validates that the incoming request contains
+    a valid JSON object.
+
+    Returns:
+        tuple: (data, error_response)
+    """
+
+    # Check whether the request uses JSON Content-Type
+    if not request.is_json:
+        return None, (
+            jsonify({
+                "success": False,
+                "message": "Content-Type must be application/json."
+            }),
+            415
+        )
+
+    # Safely parse the JSON body
+    data = request.get_json(silent=True)
+
+    # Make sure the JSON body is an object
+    if not isinstance(data, dict):
+        return None, (
+            jsonify({
+                "success": False,
+                "message": "Request body must be a valid JSON object."
+            }),
+            400
+        )
+
+    return data, None
+
 
 # --- 🛠️ DATABASE HELPERS ---
 def load_db():
@@ -77,19 +130,45 @@ def get_history():
 
 @app.route('/api/clear-session', methods=['POST'])
 def clear_session():
-    """Wipes the history for a specific user to start a fresh interview."""
-    data = request.json
-    user_id = data.get('userId')
-    
-    if user_id:
-        db = load_db()
-        if user_id in db:
-            db[user_id] = [] # Clear only this user's data
-            save_db(db)
-            print(f"🧹 Session cleared for user: {user_id}")
-            return jsonify({"status": "cleared"}), 200
-            
-    return jsonify({"status": "error", "message": "No User ID provided"}), 400
+    """Clears interview history for a specific user."""
+
+    # Step 1: Validate JSON request
+    data, error_response = get_json_object()
+
+    if error_response:
+        return error_response
+
+    # Step 2: Validate User ID
+    user_id = data.get("userId")
+
+    if not isinstance(user_id, str) or not user_id.strip():
+        return jsonify({
+            "success": False,
+            "message": "A valid userId is required."
+        }), 400
+
+    user_id = user_id.strip()
+
+    # Step 3: Load interview history
+    db = load_db()
+
+    # Step 4: Check whether an interview history entry exists
+    if user_id not in db:
+        return jsonify({
+            "success": False,
+            "message": "No interview history found for this user."
+        }), 404
+
+    # Step 5: Clear the user's history
+    db[user_id] = []
+
+    save_db(db)
+
+    return jsonify({
+        "success": True,
+        "status": "cleared",
+        "message": "Interview history cleared successfully."
+    }), 200
 
 @app.route('/api/generate-questions', methods=['POST'])
 def generate_questions():

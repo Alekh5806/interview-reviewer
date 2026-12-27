@@ -44,3 +44,13 @@ EXCEL_FILE_PATH = BACKEND_DIR / "Users.xlsx"
 
 # JSON file containing interview history
 HISTORY_FILE_PATH = BACKEND_DIR / "interview_history.json"
+
+
+# ==========================================
+# CORS CONFIGURATION
+# ==========================================
+
+# Trusted frontend origins allowed to access the backend
+FRONTEND_ORIGINS = [
+    "http://127.0.0.1:5500"
+]
