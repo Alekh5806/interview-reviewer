@@ -1,50 +1,42 @@
-import os
 import json
+
 from flask import Flask, request, jsonify
 from flask_cors import CORS
+
 from pypdf import PdfReader
 import openpyxl
-from agent import InterviewAgent 
 
-from pathlib import Path
-from dotenv import load_dotenv
+from .agent import InterviewAgent
+
+from .config import (
+    GEMINI_API_KEY,
+    EXCEL_FILE_PATH,
+    HISTORY_FILE_PATH
+)
 
 
-# --- ENVIRONMENT CONFIGURATION ---
-
-# Locate the main project directory
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-
-# Load environment variables from the project root .env file
-load_dotenv(PROJECT_ROOT / ".env")
+# ==========================================
+# FLASK APPLICATION INITIALIZATION
+# ==========================================
 
 app = Flask(__name__)
-# Allow CORS for all domains to prevent blocking
+
+
+# CORS configuration
+# We will restrict allowed origins in a later security step.
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
-# --- GEMINI API CONFIGURATION ---
 
-API_KEY = os.getenv("GEMINI_API_KEY")
+# ==========================================
+# AI AGENT INITIALIZATION
+# ==========================================
 
-if not API_KEY:
-    raise RuntimeError(
-        "GEMINI_API_KEY is missing. "
-        "Please configure it in the project root .env file."
-    )
-
-# Initialize the Interview Agent
-interviewer = InterviewAgent(API_KEY)
-
-# --- 📂 FILE PATHS ---
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-EXCEL_FILE_PATH = os.path.join(BASE_DIR, "Users.xlsx")
-# This JSON will now store data like: {"USER_123": [...], "USER_456": [...]}
-HISTORY_FILE_PATH = os.path.join(BASE_DIR, "interview_history.json")
+interviewer = InterviewAgent(GEMINI_API_KEY)
 
 # --- 🛠️ DATABASE HELPERS ---
 def load_db():
     """Reads the JSON database and returns a dictionary of users."""
-    if not os.path.exists(HISTORY_FILE_PATH):
+    if not HISTORY_FILE_PATH.exists():
         return {}
     try:
         with open(HISTORY_FILE_PATH, 'r', encoding='utf-8') as f:
@@ -65,7 +57,7 @@ def save_db(data):
         print(f"⚠️ DB Save Error: {e}")
 
 # Initialize file if missing
-if not os.path.exists(HISTORY_FILE_PATH):
+if not HISTORY_FILE_PATH.exists():
     save_db({})
 
 # --- 📚 ROUTES ---
