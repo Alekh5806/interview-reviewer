@@ -147,3 +147,7 @@ __pycache__/
 # Python virtual environments
 .venv/
 venv/
+
+# Local resume samples may contain personal details and document metadata.
+/sample_resume.docx
+/sample_resume.pdf

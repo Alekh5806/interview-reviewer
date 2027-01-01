@@ -124,6 +124,21 @@
             font-family: 'Fira Code'; 
         }
 
+
+        /* --- RESUME UPLOAD ERROR --- */
+
+        #uploadError {
+            display: none;
+            color: #fca5a5;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-top: 12px;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+            font-family: 'Inter', sans-serif;
+        }
+
+
         /* --- PERSONA CARDS --- */
         .persona-grid { 
             display: grid; 
@@ -209,6 +224,11 @@
                         <input type="file" id="fileInput" hidden accept=".pdf,.docx">
                         <div id="fileStatus"></div>
                     </div>
+                    <div
+                        id="uploadError"
+                        role="alert"
+                        aria-live="polite"
+                    ></div>
                 </div>
 
                 <div class="persona-wrapper">
@@ -230,7 +250,7 @@
                     <span class="checkbox-label">Authorize neural parsing for question generation.</span>
                 </label>
 
-                <button type="button" id="submitBtn" class="btn-start" onclick="beginAIProcess()">
+                <button type="button" id="submitBtn" class="btn-start" onclick="beginAIProcess()" disabled>
                     <span id="btnLabel">INITIALIZE SESSION</span>
                     <div class="loading-ring" id="btnLoader"></div>
                 </button>
@@ -251,18 +271,118 @@
         const status = document.getElementById('fileStatus');
         const promptText = document.getElementById('promptText');
 
+        const uploadError = document.getElementById('uploadError');
+
+        const MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024;
+
+        const ALLOWED_EXTENSIONS = [
+            "pdf",
+            "docx"
+        ];
+
+
         // --- File Handling ---
         fileInput.addEventListener('change', (e) => handleUpload(e.target.files[0]));
         
+        // ==========================================
+        // RESUME UPLOAD HANDLING
+        // ==========================================
+
+        function showUploadError(message) {
+            uploadError.textContent = message;
+            uploadError.style.display = 'block';
+        }
+
+        function clearUploadError() {
+            uploadError.textContent = '';
+            uploadError.style.display = 'none';
+        }
+
         function handleUpload(file) {
+
             if (!file) return;
+
+            clearUploadError();
+
+            // Check file extension
+            const extension = file.name
+                .split('.')
+                .pop()
+                .toLowerCase();
+
+            if (!ALLOWED_EXTENSIONS.includes(extension)) {
+
+                config.hasFile = false;
+                config.selectedFile = null;
+
+                fileInput.value = '';
+
+                promptText.style.display = 'block';
+                status.textContent = '';
+                status.style.display = 'none';
+
+                dropZone.style.borderColor = '';
+
+                showUploadError(
+                    "Only PDF and DOCX resume files are supported."
+                );
+
+                checkForm();
+                return;
+            }
+
+            // Check empty file
+            if (file.size === 0) {
+
+                config.hasFile = false;
+                config.selectedFile = null;
+
+                fileInput.value = '';
+
+                showUploadError(
+                    "The selected resume file is empty."
+                );
+
+                checkForm();
+                return;
+            }
+
+            // Check maximum file size
+            if (file.size > MAX_RESUME_SIZE_BYTES) {
+
+                config.hasFile = false;
+                config.selectedFile = null;
+
+                fileInput.value = '';
+
+                promptText.style.display = 'block';
+                status.textContent = '';
+                status.style.display = 'none';
+
+                dropZone.style.borderColor = '';
+
+                showUploadError(
+                    "Resume file must not exceed 5 MB."
+                );
+
+                checkForm();
+                return;
+            }
+
+            // Save valid uploaded file
             config.hasFile = true;
             config.selectedFile = file;
-            
+
             promptText.style.display = 'none';
-            status.innerHTML = `✓ ${file.name.toUpperCase()} LOADED`;
+
+            // Use textContent instead of innerHTML
+            status.textContent =
+                `✓ ${file.name.toUpperCase()} LOADED`;
+
             status.style.display = 'block';
+
             dropZone.style.borderColor = 'var(--success)';
+
             checkForm();
         }
 
@@ -274,54 +394,183 @@
             sessionStorage.setItem('session_persona', type);
         }
 
-        // --- Form Validation ---
+        // ==========================================
+        // FORM VALIDATION
+        // ==========================================
+
         function checkForm() {
-            const consent = document.getElementById('consent').checked;
-            const btn = document.getElementById('submitBtn');
-            if (config.hasFile && consent) {
+
+            const consent =
+                document.getElementById('consent').checked;
+
+            const btn =
+                document.getElementById('submitBtn');
+
+            const canStart =
+                config.hasFile && consent;
+
+            if (canStart) {
+
                 btn.classList.add('ready');
+
             } else {
+
                 btn.classList.remove('ready');
+
             }
+
+            btn.disabled = !canStart;
         }
 
-        // --- Backend Integration ---
+
+        // ==========================================
+        // BACKEND RESUME ANALYSIS
+        // ==========================================
+
         async function beginAIProcess() {
+
             const label = document.getElementById('btnLabel');
             const loader = document.getElementById('btnLoader');
             const btn = document.getElementById('submitBtn');
 
-            label.innerText = "PARSING DATA...";
-            loader.style.display = 'block';
-            btn.style.pointerEvents = 'none';
+            const consent = document.getElementById('consent').checked;
 
+            // Validate selected file
+            if (!config.selectedFile || !config.hasFile) {
+
+                showUploadError("Please upload a valid resume.");
+
+                return;
+            }
+
+            // Validate consent
+            if (!consent) {
+
+                showUploadError("Please provide consent before continuing.");
+
+                return;
+            }
+
+            clearUploadError();
+
+            // Show loading state
+            label.textContent = "PARSING DATA...";
+
+            loader.style.display = 'block';
+
+            btn.disabled = true;
+
+            // Prepare multipart request
             const formData = new FormData();
+
             formData.append('resume', config.selectedFile);
 
             try {
-                const response = await fetch(`${config.serverUrl}/api/parse-resume`, {
-                    method: 'POST',
-                    body: formData
-                });
-                const data = await response.json();
 
-                if (data.skills) {
-                    sessionStorage.setItem('candidate_skills', JSON.stringify(data.skills));
-                    sessionStorage.setItem('session_persona', config.persona);
-                    
-                    label.innerText = "CALIBRATION COMPLETE";
-                    setTimeout(() => window.location.href = "instruction.html", 800);
-                } else {
-                    throw new Error("Analysis failed");
+                // Send resume to Flask backend
+                const response = await fetch(
+                    `${config.serverUrl}/api/parse-resume`,
+                    {
+                        method: 'POST',
+                        body: formData
+                    }
+                );
+
+                // Parse JSON response safely
+                let result;
+
+                try {
+
+                    result = await response.json();
+
+                } catch (parseError) {
+
+                    throw new Error(
+                        "The server returned an invalid response. Please try again."
+                    );
+
                 }
+
+                // Check HTTP response and API success
+                if (!response.ok || result.success !== true) {
+
+                    throw new Error(
+                        result.message || "Resume analysis failed."
+                    );
+
+                }
+
+                // Read skills from standardized response
+                const skills = result.data?.skills;
+
+                if (!Array.isArray(skills)) {
+
+                    throw new Error(
+                        "The server returned an invalid skills list."
+                    );
+
+                }
+
+                // Remove empty or invalid skill values
+                const validSkills = skills
+                    .filter(skill =>
+                        typeof skill === 'string' && skill.trim()
+                    )
+                    .map(skill => skill.trim());
+
+                if (validSkills.length === 0) {
+
+                    throw new Error(
+                        "No technical skills were identified in your resume."
+                    );
+
+                }
+
+                // Store genuine extracted skills
+                sessionStorage.setItem(
+                    'candidate_skills',
+                    JSON.stringify(validSkills)
+                );
+
+                sessionStorage.setItem(
+                    'session_persona',
+                    config.persona
+                );
+
+                // Display successful processing
+                label.textContent = "CALIBRATION COMPLETE";
+
+                loader.style.display = 'none';
+
+                // Navigate only after successful analysis
+                setTimeout(() => {
+
+                    window.location.href = "instruction.html";
+
+                }, 800);
+
             } catch (err) {
-                console.warn("Backend error, using simulation mode.");
-                // Demo fallback
-                sessionStorage.setItem('candidate_skills', JSON.stringify(["Fullstack Development", "System Architecture"]));
-                sessionStorage.setItem('session_persona', config.persona);
-                setTimeout(() => window.location.href = "instruction.html", 1000);
+
+                console.error("Resume analysis failed:", err);
+
+                // Display actual error
+                showUploadError(
+                    err.message || "Unable to process resume. Please try again."
+                );
+
+                // Restore button for retry
+                label.textContent = "RETRY ANALYSIS";
+
+                loader.style.display = 'none';
+
+                btn.disabled = false;
+
+                checkForm();
+
             }
+
         }
+
 
         // --- Matrix Background Script ---
         function initMatrix() {

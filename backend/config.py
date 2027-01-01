@@ -47,6 +47,21 @@ HISTORY_FILE_PATH = BACKEND_DIR / "interview_history.json"
 
 
 # ==========================================
+# RESUME UPLOAD CONFIGURATION
+# ==========================================
+
+# Supported resume file extensions
+ALLOWED_RESUME_EXTENSIONS = {
+    ".pdf",
+    ".docx"
+}
+
+# Maximum resume upload size: 5 MB
+MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024
+
+
+
+# ==========================================
 # CORS CONFIGURATION
 # ==========================================
 

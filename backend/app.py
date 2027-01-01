@@ -14,7 +14,13 @@ from .config import (
     GEMINI_API_KEY,
     EXCEL_FILE_PATH,
     HISTORY_FILE_PATH,
-    FRONTEND_ORIGINS
+    FRONTEND_ORIGINS,
+    MAX_RESUME_SIZE_BYTES
+)
+
+from .services.resume_parser import (
+    extract_resume_text,
+    ResumeParsingError
 )
 
 
@@ -23,6 +29,16 @@ from .config import (
 # ==========================================
 
 app = Flask(__name__)
+
+# ==========================================
+# MAXIMUM REQUEST SIZE CONFIGURATION
+# ==========================================
+
+# Allow 64 KB of multipart-form overhead
+# in addition to the maximum 5 MB resume.
+app.config["MAX_CONTENT_LENGTH"] = (
+    MAX_RESUME_SIZE_BYTES + (64 * 1024)
+)
 
 
 # CORS configuration
@@ -75,6 +91,19 @@ def api_error(message="Something went wrong", status_code=400):
         "message": message,
         "data": None
     }), status_code
+
+
+# ==========================================
+# LARGE REQUEST ERROR HANDLER
+# ==========================================
+
+@app.errorhandler(413)
+def handle_request_too_large(error):
+
+    return api_error(
+        "Uploaded request exceeds the allowed size.",
+        413
+    )
 
 
 
@@ -323,23 +352,85 @@ def evaluate_answer():
 
     return jsonify(clean_evaluation)
 
+
+# ==========================================
+# RESUME PARSING API
+# ==========================================
+
 @app.route('/api/parse-resume', methods=['POST'])
 def parse_resume():
-    """Extracts skills from PDF."""
-    if 'resume' not in request.files: 
-        return jsonify({"error": "No file uploaded"}), 400
-    
-    try:
-        file = request.files['resume']
-        reader = PdfReader(file)
-        text = "".join([p.extract_text() for p in reader.pages if p.extract_text()])
-        
-        result = interviewer.parse_resume(text)
-        return jsonify(result)
+    """
+    Uploads a resume, extracts its text,
+    and analyzes the extracted information.
+    """
 
-    except Exception as e:
-        print(f"❌ Resume Error: {e}")
-        return jsonify({"skills": ["General"], "experience_level": "Fresher"}), 200
+    # Step 1: Check uploaded file
+    if "resume" not in request.files:
+        return api_error(
+            "No resume file was uploaded.",
+            400
+        )
+
+    uploaded_file = request.files["resume"]
+
+    # Step 2: Extract resume text
+    try:
+        resume_text = extract_resume_text(uploaded_file)
+
+    except ResumeParsingError as exc:
+        return api_error(
+            str(exc),
+            exc.status_code
+        )
+
+    # Step 3: Analyze extracted resume text
+    try:
+        result = interviewer.parse_resume(resume_text)
+
+        # Validate AI response structure
+        if not isinstance(result, dict):
+            app.logger.error(
+                "Resume agent returned an invalid response."
+            )
+
+            return api_error(
+                "Resume analysis returned an invalid response.",
+                502
+            )
+
+        skills = result.get("skills")
+
+        if not isinstance(skills, list):
+            return api_error(
+                "Resume analysis returned an invalid skills list.",
+                502
+            )
+
+        # Do not report success without actual extracted skills
+        if not skills:
+            return api_error(
+                "No technical skills could be identified "
+                "from the uploaded resume.",
+                422
+            )
+
+        # Step 4: Return standardized response
+        return api_success(
+            data=result,
+            message="Resume analyzed successfully.",
+            status_code=200
+        )
+
+    except Exception:
+        app.logger.exception(
+            "Resume analysis failed."
+        )
+
+        return api_error(
+            "Resume analysis service is temporarily unavailable.",
+            502
+        )
+
 
 # ==========================================
 # USER LOGIN API
