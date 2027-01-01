@@ -8,6 +8,10 @@ class Element {
     constructor(text = '') { this.textContent = text; }
     children = [];
     handlers = {};
+    style = {};
+    classList = { toggle() {} };
+    value = '';
+    setAttribute(key, value) { this[key] = value; }
     append(...elements) { this.children.push(...elements); }
     replaceChildren(...elements) { this.children = elements; }
     addEventListener(event, fn) { this.handlers[event] = fn; }
@@ -15,7 +19,7 @@ class Element {
     set innerHTML(_) { throw new Error('Unexpected HTML interpretation'); }
 }
 
-function page(t, respond) {
+function page(t, respond, aiAvailable = false) {
     const restart = new Element();
     const nodes = {};
     const navigation = [];
@@ -32,7 +36,7 @@ function page(t, respond) {
             assert.equal(options.credentials, 'same-origin');
             if (options.method) assert.equal(options.headers['X-CSRF-Token'], 'synthetic');
             const data = url === '/api/session' ?
-                { csrfToken: 'synthetic', authenticated: true, candidateId: 'before' } : await respond(url, options);
+                { aiAvailable, csrfToken: 'synthetic', authenticated: true, candidateId: 'before' } : await respond(url, options);
             return Response.json({ success: true, data });
         }
     };
@@ -128,4 +132,68 @@ test('history resumes the chosen attempt and requires confirmation before deleti
     await remove.handlers.click();
     assert.equal(deletes, 1);
     assert.equal(list.children.length, 0);
+});
+
+test('manual setup defaults to local even with Gemini configured and needs no upload', async t => {
+    const calls = [];
+    const ui = page(t, (url, options) => {
+        calls.push([url, JSON.parse(options.body)]);
+        return { id };
+    }, true);
+    await import('../frontend/selection.js');
+    const { skills, useAI, toneChoice, submitBtn } = ui.nodes;
+    assert.equal(useAI.checked, false);
+    assert.equal(toneChoice.hidden, true);
+    assert.equal(submitBtn.disabled, true);
+    skills.value = 'python, Python,  SQL, ';
+    skills.handlers.input();
+    assert.equal(submitBtn.disabled, false);
+    await submitBtn.handlers.click();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], '/api/attempts');
+    assert.deepEqual(calls[0][1].skills, ['Python', 'SQL']);
+    assert.equal(calls[0][1].useAI, false);
+    assert.deepEqual(ui.navigation, ['/instruction.html?id=' + id]);
+});
+
+test('failed grades withhold the percentage and retry shows quoted feedback as text', async t => {
+    let state = 'failed';
+    const calls = [];
+    const ui = page(t, url => {
+        calls.push(url);
+        if (url === path + '/retry-grading') {
+            state = 'pending';
+            return { queued: 1 };
+        }
+        if (url === path + '/grade') {
+            assert.equal(ui.nodes.score.textContent, '—');
+            assert.match(ui.nodes.coverage.textContent, /1 pending/);
+            state = 'complete';
+            return { processed: true };
+        }
+        assert.equal(url, path + '/report');
+        const done = state === 'complete';
+        return {
+            submittedAt: 123, answered: 1, skipped: 0, pending: Number(state === 'pending'),
+            failed: Number(state === 'failed'), retryable: state === 'failed', questionSource: 'gemini',
+            score: done ? 50 : null, earned: done ? 5 : 0, maximum: 10,
+            answers: [{ question: 'Example', grading: state, topic: 'Java', maximum: 10,
+                user_answer: '<T>', expected_answer: 'Type parameter', points: done ? 5 : null,
+                criteria: ['Syntax', 'Purpose'], model: 'test', rubricVersion: 'practice-v1',
+                checks: [{ met: true, quote: '<T>' }, { met: false, quote: '' }], nextStep: 'Explain T.' }]
+        };
+    });
+    await import('../frontend/result.js?grading');
+    const { retryGrades, score, points, auditLog } = ui.nodes;
+    assert.equal(score.textContent, '—');
+    assert.equal(retryGrades.hidden, false);
+    await retryGrades.handlers.click();
+    assert.equal(retryGrades.hidden, true);
+    assert.equal(score.textContent, '50%');
+    assert.match(points.textContent, /5 of 10 points/);
+    const feedback = auditLog.children[0].children[3].children[1].textContent;
+    assert.match(feedback, /Evidence .*<T>/);
+    assert.match(feedback, /Missing .*Purpose/);
+    assert.match(feedback, /Explain T/);
+    assert.deepEqual(calls, ['/report', '/retry-grading', '/report', '/grade', '/report'].map(x => path + x));
 });

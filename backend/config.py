@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
+MODEL = "gemini-3.1-flash-lite"
+
 BACKEND_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BACKEND_DIR.parent
 MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024
@@ -18,7 +20,8 @@ def settings(overrides):
     config = {
         "AUTH_MODE": os.getenv("AUTH_MODE", "oidc"),
         "SECRET_KEY": os.getenv("SESSION_SECRET"),
-        "GEMINI_API_KEY": os.getenv("GEMINI_API_KEY"),
+        "GEMINI_API_KEY": None if overrides.get("TESTING") else os.getenv("GEMINI_API_KEY"),
+        "GEMINI_MODEL": MODEL if overrides.get("TESTING") else os.getenv("GEMINI_MODEL", MODEL),
         "OIDC_ISSUER": os.getenv("OIDC_ISSUER", ""),
         "OIDC_CLIENT_ID": os.getenv("OIDC_CLIENT_ID"),
         "OIDC_CLIENT_SECRET": os.getenv("OIDC_CLIENT_SECRET"),

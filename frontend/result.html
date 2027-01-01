@@ -266,6 +266,21 @@
             .box { margin: 1rem 0; }
         }
         .content, .question-text { overflow-wrap: anywhere; }
+        .score-summary { display:flex; flex-wrap:wrap; align-items:center; gap:1.5rem; padding:1.6rem;
+            background:#111b32; border:1px solid #334766; border-radius:18px; margin:1.5rem 0; }
+        .score-summary strong { font-size:3rem; color:#c7d2fe; }
+        .score-summary div { flex:1 1 240px; }
+        #points { font-weight:700; }
+        #coverage, #gradingStatus { color:#b4c2dd; font-size:.9rem; }
+        #retryGrades { color:#a5f3fc; padding:.75rem 0 0; }
+        .container { padding-bottom:125px; }
+        @media(max-width:650px) {
+            .compare-grid { display:block; }
+            .box { margin:1.25rem 0; }
+            .nav-dock { width:95%; justify-content:space-around; bottom:10px; padding:14px; }
+            .audit-card { padding:1.25rem; }
+        }
+        @media print { #retryGrades { display:none; } .score-summary { background:white; } }
     </style>
 </head>
 
@@ -280,7 +295,13 @@
         </div>
 
         <p id="auditStatus" role="status">Loading saved responses...</p>
-        <p>Automated grading is unavailable. Reference answers are for practice only.</p>
+        <section class="score-summary" aria-label="Practice score">
+            <strong id="score">—</strong>
+            <div><p id="points"></p><p id="coverage"></p>
+                <p id="gradingStatus" role="status"></p>
+                <button id="retryGrades" class="dock-btn" hidden>Retry grading</button>
+            </div>
+        </section>
 
         <h2 style="font-weight: 800; margin-bottom: 2rem; border-bottom:1px solid var(--border); padding-bottom:10px;">
             SESSION LOG</h2>

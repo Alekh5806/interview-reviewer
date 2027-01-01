@@ -9,6 +9,7 @@ from flask import current_app, g, request
 
 from .api import ApiError, body, field, reply
 from .database import db
+from .evaluator import build_report
 
 
 class Attempt(NamedTuple):
@@ -19,9 +20,11 @@ class Attempt(NamedTuple):
     created: int
     submitted: int | None
     expires: int
+    use_ai: int
+    source: str
 
 
-COLUMNS = "id, skills, persona, state, created_at, submitted_at, expires_at"
+COLUMNS = "id, skills, persona, state, created_at, submitted_at, expires_at, use_ai, question_source"
 
 
 def now():
@@ -46,39 +49,29 @@ def owned(conn, attempt_id, *, lock=False):
 def summary(attempt):
     return dict(id=attempt.id, skills=json.loads(attempt.skills), persona=attempt.persona,
                 status=attempt.state, createdAt=attempt.created, submittedAt=attempt.submitted,
-                expiresAt=attempt.expires)
+                expiresAt=attempt.expires, useAI=bool(attempt.use_ai), questionSource=attempt.source)
 
 
 def snapshot(conn, attempt):
     items = conn.execute("""
-        SELECT q.id, q.position, q.prompt, q.kind, q.draft, q.revision, s.action
+        SELECT q.id, q.position, q.prompt, q.kind, q.draft, q.revision, s.action, q.rubric
         FROM questions q LEFT JOIN submissions s ON s.question_id = q.id
         WHERE q.attempt_id = ? ORDER BY q.position
     """, (attempt.id,)).fetchall()
     questions = [dict(id=qid, position=pos, question=prompt, type=kind, draft=draft,
-                      revision=revision, action=action)
-                 for qid, pos, prompt, kind, draft, revision, action in items]
+                      revision=revision, action=action,
+                      **{k: v for k, v in json.loads(raw or "{}").items()
+                         if k in ("maximum", "difficulty", "topic", "mode")})
+                 for qid, pos, prompt, kind, draft, revision, action, raw in items]
     return dict(summary(attempt), questions=questions)
 
 
 def generate_set(attempt):
-    items = current_app.extensions["interviewer"].generate_interview(
-        json.loads(attempt.skills), attempt.persona)
-    if not isinstance(items, list) or not 1 <= len(items) <= 10:
-        raise ApiError(502, "bad_questions", "Invalid interview set. Please retry.")
-    rows = []
-    for position, item in enumerate(items, 1):
-        try:
-            if not isinstance(item, dict):
-                raise ValueError
-            prompt = field(item.get("question"), "question", 2000)
-            reference = item.get("answer", "")
-            field(reference, "reference", 4000, allow_empty=True)
-            kind = field(item.get("type", "theory"), "type", 40)
-        except (ApiError, ValueError):
-            raise ApiError(502, "bad_questions", "Invalid question. Please retry.") from None
-        rows.append((uuid4().hex, attempt.id, position, prompt, reference, kind))
-    return rows
+    items, source = current_app.extensions["interviewer"].generate_interview(
+        json.loads(attempt.skills), attempt.persona, use_ai=bool(attempt.use_ai))
+    rows = [(uuid4().hex, attempt.id, pos, item["question"], item["answer"],
+             item["type"], json.dumps(item["rubric"])) for pos, item in enumerate(items, 1)]
+    return rows, source
 
 
 def current_question(conn, attempt, qid, revision):
@@ -101,7 +94,7 @@ def queue_grading(conn, qid):
 
 
 def reconcile_grading(conn, attempt_id):
-    """Called at submission and by the future grader with the attempt lock held."""
+    """Called at submission and by the grader with the attempt lock held."""
     states = {r[0] for r in conn.execute("""
         SELECT j.status FROM grading_jobs j JOIN submissions s ON j.question_id = s.question_id
         WHERE s.attempt_id = ?
@@ -160,12 +153,19 @@ def record(conn, attempt, qid, data):
 def install_attempts(app):
     @app.post("/api/attempts")
     def create_attempt():
-        data = body("skills", "persona", "requestId")
+        data = body("skills", "persona", "requestId", "useAI")
         key = field(data.get("requestId"), "request ID", 80)
         skills = data.get("skills")
         if not isinstance(skills, list) or not 1 <= len(skills) <= 10:
             raise ApiError(400, "invalid_skills", "Select between one and ten skills.")
-        skills = json.dumps([field(skill, "skill", 80) for skill in skills])
+        cleaned = {}
+        for skill in skills:
+            label = field(skill, "skill", 80)
+            cleaned.setdefault(label.casefold(), label)
+        skills = json.dumps(list(cleaned.values()))
+        use_ai = data.get("useAI", False)
+        if type(use_ai) is not bool:
+            raise ApiError(400, "invalid_consent", "Select whether to use AI.")
         persona = data.get("persona", "Formal")
         if persona not in ("Formal", "Friendly"):
             raise ApiError(400, "invalid_persona", "Select Formal or Friendly.")
@@ -173,12 +173,12 @@ def install_attempts(app):
         expiry = stamp + app.config["RETENTION_DAYS"] * 86400
         with db().transaction() as conn:
             conn.execute("""
-                INSERT INTO attempts(id, owner, creation_key, skills, persona, state, created_at, updated_at, expires_at)
-                VALUES (?, ?, ?, ?, ?, 'setup', ?, ?, ?) ON CONFLICT(owner, creation_key) DO NOTHING
-            """, (uuid4().hex, g.owner, key, skills, persona, stamp, stamp, expiry))
+                INSERT INTO attempts(id, owner, creation_key, skills, persona, state, created_at, updated_at, expires_at, use_ai)
+                VALUES (?, ?, ?, ?, ?, 'setup', ?, ?, ?, ?) ON CONFLICT(owner, creation_key) DO NOTHING
+            """, (uuid4().hex, g.owner, key, skills, persona, stamp, stamp, expiry, int(use_ai)))
             row = conn.execute(f"SELECT {COLUMNS} FROM attempts WHERE owner = ? AND creation_key = ?",
                                (g.owner, key)).fetchone()
-            if not row or row[1:3] != (skills, persona) or row[6] <= stamp:
+            if not row or row[1:3] != (skills, persona) or row[6] <= stamp or row[7] != use_ai:
                 conflict("Start a new setup for these options.")
             result = summary(Attempt(*row))
         return reply(result)
@@ -205,14 +205,15 @@ def install_attempts(app):
         body()
         existing = owned(db(), aid)
         # Keep the external provider outside the transaction. Concurrent starts reuse the winner.
-        rows = generate_set(existing) if existing.state == "setup" else []
+        rows, source = generate_set(existing) if existing.state == "setup" else ([], None)
         with db().transaction() as conn:
             attempt = owned(conn, aid, lock=True)
             if attempt.state == "setup":
                 for row in rows:
-                    conn.execute("""INSERT INTO questions(id, attempt_id, position, prompt, reference_answer, kind)
-                                    VALUES (?, ?, ?, ?, ?, ?)""", row)
-                conn.execute("UPDATE attempts SET state = 'active', updated_at = ? WHERE id = ?", (now(), aid))
+                    conn.execute("""INSERT INTO questions(id, attempt_id, position, prompt, reference_answer, kind, rubric)
+                                    VALUES (?, ?, ?, ?, ?, ?, ?)""", row)
+                conn.execute("UPDATE attempts SET state = 'active', updated_at = ?, question_source = ? WHERE id = ?",
+                             (now(), source, aid))
             elif attempt.state != "active":
                 conflict()
             result = snapshot(conn, owned(conn, aid))
@@ -249,16 +250,15 @@ def install_attempts(app):
             if attempt.submitted is None:
                 conflict("Finish this interview before opening the report.")
             rows = conn.execute("""
-                SELECT q.prompt, q.reference_answer, s.action, s.answer, j.status, j.feedback
+                SELECT q.prompt, q.reference_answer, s.action, s.answer, j.status, q.rubric, j.result, j.error_code, j.tries
                 FROM questions q JOIN submissions s ON s.question_id = q.id
                 LEFT JOIN grading_jobs j ON j.question_id = q.id
                 WHERE q.attempt_id = ? ORDER BY q.position
             """, (aid,)).fetchall()
-        return reply(dict(summary(attempt), answers=[
-            dict(question=q, expected_answer=ref, action=action, user_answer=answer,
-                 grading=status, evaluation=feedback)
-            for q, ref, action, answer, status, feedback in rows
-        ]))
+        entries = [(q, ref, action, answer, state, json.loads(rubric) if rubric else None,
+                    json.loads(result) if result else None, error, tries)
+                   for q, ref, action, answer, state, rubric, result, error, tries in rows]
+        return reply(dict(summary(attempt), **build_report(entries)))
 
     @app.post("/api/attempts/<aid>/abandon")
     def abandon(aid):

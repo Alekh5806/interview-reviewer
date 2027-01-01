@@ -117,7 +117,7 @@ class API(LocalApp):
 
     def test_provider_limit(self):
         self.login()
-        with patch.object(self.agent, "generate_interview", return_value=[{"question": "Example"}]) as mock:
+        with patch.object(self.agent, "generate_interview", wraps=self.agent.generate_interview) as mock:
             for i in range(30):
                 item = self.post("attempts", {"skills": ["Python"], "requestId": str(i)})
                 self.post("attempts/" + item["id"] + "/start", {})

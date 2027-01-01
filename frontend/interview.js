@@ -2,6 +2,7 @@ import { api, attemptId, startPage } from './api.js';
 
 await startPage();
 const id = attemptId();
+let source = "";
 const base = 'attempts/' + id;
 const submit = document.getElementById('submitBtn');
 const skip = document.getElementById('skipBtn');
@@ -33,6 +34,7 @@ async function loadQuestions() {
         if (attempt.status === 'setup') attempt = await api(base + '/start', {});
         if (attempt.status === 'abandoned') return location.replace('/history.html');
         if (attempt.submittedAt) return finish();
+        source = attempt.questionSource || 'legacy';
         questions = attempt.questions;
         curr = questions.findIndex(q => !q.action);
         if (curr < 0) return finish();
@@ -50,6 +52,11 @@ function render() {
     pending = null;
     document.getElementById('qDisplay').textContent = q.question;
     document.getElementById('qCount').textContent = 'Question ' + (curr + 1) + ' of ' + questions.length;
+    const info = document.getElementById('questionInfo');
+    const origin = { general: 'General practice', bank: 'Local practice', gemini: 'AI practice',
+        fallback_general: 'AI unavailable · General practice', fallback_bank: 'AI unavailable · Local practice' };
+    if (info) info.textContent = q.maximum ? [origin[source], q.topic, q.type, q.difficulty,
+        q.maximum + ' pts', q.mode === 'exact' ? 'Give only the term or output' : 'Explain your reasoning'].join(' · ') : 'Earlier interview';
     input.value = q.draft;
     show(q.draft ? 'Saved draft restored' : 'Drafts save automatically');
     lock(false);

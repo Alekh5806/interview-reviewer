@@ -12,6 +12,7 @@ from psycopg import sql
 
 from tests.test_phase1 import API, LocalApp
 from tests.test_attempts import Attempts
+from tests.test_grading import Grading
 from tests.test_oidc import HostedLogin
 
 
@@ -46,7 +47,7 @@ def run():
 
                 LocalApp.database_url = HostedLogin.database_url = property(test_database)
                 suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case)
-                                           for case in [API, Attempts, HostedLogin])
+                                           for case in [API, Attempts, HostedLogin, Grading])
                 return unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
         finally:
             LocalApp.database_url = HostedLogin.database_url = None

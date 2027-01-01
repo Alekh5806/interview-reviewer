@@ -66,7 +66,8 @@ def session_data():
     if "csrf" not in session:
         session["csrf"] = secrets.token_urlsafe(32)
     return {"authenticated": bool(g.owner), "candidateId": g.owner,
-            "csrfToken": session["csrf"], "mode": current_app.config["AUTH_MODE"]}
+            "csrfToken": session["csrf"], "mode": current_app.config["AUTH_MODE"],
+            "aiAvailable": bool(current_app.config["GEMINI_API_KEY"])}
 
 
 def guard():
@@ -102,7 +103,7 @@ def guard():
             raise ApiError(403, "csrf_failed", "Your session changed. Reload and try again.")
         if request.endpoint != "parse_resume":
             request.max_content_length = 64 * 1024
-        if request.endpoint in {"parse_resume", "start_attempt"}:
+        if request.endpoint in {"parse_resume", "start_attempt", "grade_attempt", "retry_grading"}:
             limit("provider_ip", request.remote_addr, 120)
             limit("provider_user", g.owner, 30)
         if request.endpoint == "create_attempt":

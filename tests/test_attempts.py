@@ -1,4 +1,3 @@
-import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -17,8 +16,7 @@ class Attempts(LocalApp):
         super().setUp()
         self.state = self.login()
         self.headers = {"X-CSRF-Token": self.state["csrfToken"]}
-        self.items = [{"question": "Q1", "answer": "Reference 1"}, {"question": "Q2", "answer": "Reference 2"}]
-        generation = patch.object(self.agent, "generate_interview", return_value=self.items)
+        generation = patch.object(self.agent, "generate_interview", wraps=self.agent.generate_interview)
         self.generate = generation.start()
         self.addCleanup(generation.stop)
 
@@ -41,7 +39,9 @@ class Attempts(LocalApp):
 
     def test_restart_reauth_and_draft(self):
         self.start()
-        self.assertNotIn("Reference 1", json.dumps(self.attempt))
+        self.assertEqual(len(self.attempt["questions"]), 10)
+        for q in self.attempt["questions"]:
+            self.assertFalse({"answer", "rubric", "accepted"} & q.keys())
         payload = {"revision": 0, "text": "  print(42)\n"}
         for _ in range(2):
             saved = self.check(self.client.put(self.endpoint(0, "draft"), json=payload, headers=self.headers), 200)
@@ -57,7 +57,8 @@ class Attempts(LocalApp):
         self.assertEqual(data["questions"][0]["draft"], payload["text"])
         self.assertEqual(data["questions"][0]["id"], self.questions[0]["id"])
         self.save(answer=payload["text"], version=1)
-        self.save(1, None)
+        for index in range(1, 10):
+            self.save(index, None)
         report = self.check(self.client.get(self.path + "/report"), 200)
         self.assertEqual(report["answers"][0]["user_answer"], payload["text"])
         self.assertEqual(report["status"], "awaiting_evaluation")
@@ -72,12 +73,13 @@ class Attempts(LocalApp):
         self.assertEqual(self.save(answer="SKIPPED"), receipt)
         self.save(answer="changed", status=409)
         self.save(1, status=409, key="key-0")
-        final = self.save(1, None)
-        self.assertEqual(self.save(1, None), final)
+        for index in range(1, 10):
+            final = self.save(index, None)
+        self.assertEqual(self.save(9, None), final)
         first = self.path
         self.start("second")
-        self.save(0, None)
-        self.save(1, None)
+        for index in range(10):
+            self.save(index, None)
         self.assertEqual(len(self.check(self.client.get("/api/attempts"), 200)["items"]), 2)
         first_report = self.check(self.client.get(first + "/report"), 200)
         self.assertEqual(first_report["answers"][0]["action"], "answer")
@@ -134,7 +136,8 @@ class Attempts(LocalApp):
         self.assertEqual(data["questions"][0]["draft"], "draft")
         self.assertIsNone(data["questions"][0]["action"])
         self.save(version=1)
-        self.save(1, None)
+        for index in range(1, 10):
+            self.save(index, None)
         with self.app.app_context(), db().transaction() as conn:
             conn.execute("UPDATE grading_jobs SET status='failed'")
             reconcile_grading(conn, self.attempt["id"])

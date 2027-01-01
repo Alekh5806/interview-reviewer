@@ -25,7 +25,7 @@ export async function api(path, payload, method = 'POST') {
         }
     }
     const controller = new AbortController();
-    const timeout = path.endsWith('/start') || path === 'parse-resume' ? 50000 : 15000;
+    const timeout = path.endsWith('/start') || path.endsWith('/grade') || path === 'parse-resume' ? 50000 : 15000;
     const timer = setTimeout(() => controller.abort(), timeout);
     let response;
     try {

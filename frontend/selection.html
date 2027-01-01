@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Selection | MockPrep AI Pro</title>
+    <title>Interview setup | Interview Reviewer</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@500;700&display=swap" rel="stylesheet">
     <style>
         :root {
@@ -80,52 +80,6 @@
             margin-bottom: 12px;
             display: block;
         }
-
-        .upload-area {
-            border: 2px dashed var(--border);
-            border-radius: 20px;
-            padding: 2.5rem;
-            text-align: center;
-            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-            cursor: pointer;
-            background: rgba(255,255,255,0.02);
-            position: relative;
-            overflow: hidden;
-        }
-
-        .upload-area:hover {
-            border-color: var(--primary);
-            background: rgba(99, 102, 241, 0.05);
-            transform: scale(1.01);
-        }
-
-        .icon-box {
-            width: 60px; height: 60px;
-            background: rgba(99, 102, 241, 0.1);
-            border-radius: 50%;
-            display: flex; align-items: center; justify-content: center;
-            margin: 0 auto 1.5rem;
-            color: var(--primary);
-            transition: 0.3s;
-        }
-
-        .upload-area:hover .icon-box {
-            transform: translateY(-5px);
-            background: var(--primary);
-            color: white;
-        }
-
-        #fileStatus {
-            display: none;
-            font-size: 0.85rem;
-            font-weight: 700;
-            color: var(--success);
-            margin-top: 1rem;
-            font-family: 'Fira Code';
-        }
-
-
-        /* --- RESUME UPLOAD ERROR --- */
 
         #uploadError {
             display: none;
@@ -205,6 +159,16 @@
             padding: 6px 12px; color: white; background: #1e293b;
             border: 1px solid #94a3b8; border-radius: 8px; cursor: pointer;
         }
+        #skills, #importResume { background:#101b32; border:1px solid #54678d; border-radius:10px;
+            padding:13px; color:#f8fafc; font:inherit; }
+        #skills { width:100%; }
+        #importResume { cursor:pointer; font-size:.9rem; font-weight:600; }
+        #importStatus { color:#a5f3fc; line-height:1.5; }
+        .help { color:#bac7e0; font-size:.86rem; line-height:1.55; margin:8px 0 18px; }
+        .persona-card { color:inherit; text-align:left; }
+        .checkbox-container { margin-bottom:12px; }
+        #uploadError { margin:10px 0; }
+        @media(max-width:540px) { .card { padding:22px; } .persona-grid { grid-template-columns:1fr; } }
     </style>
 </head>
 <body>
@@ -215,50 +179,44 @@
         <a href="/history.html" style="color:#c7d2fe;display:inline-block;margin:0 0 16px 8px">My interviews · Resume or view reports →</a>
         <div class="card">
             <div class="header-group">
-                <h1>Selection <span style="color: var(--primary)">Matrix</span></h1>
-                <p class="subtitle">Upload resume and define the AI neural persona.</p>
+                <h1>Set up your <span style="color: #a5b4fc">interview</span></h1>
+                <p class="subtitle">Choose your topics for six theory and four code-reasoning questions.</p>
             </div>
 
             <form id="aiSetupForm">
+                <label class="checkbox-container" id="aiChoice">
+                    <input type="checkbox" id="useAI">
+                    <span class="checkbox-label">Use Gemini for open questions and feedback. I agree to send my selected skills, submitted answers and, if I import a resume, filtered technical lists to Gemini.</span>
+                </label>
+                <p class="help" id="modeHint"></p>
+                <label for="skills" class="label-tag">Practice topics</label>
+                <input type="text" id="skills" placeholder="Python, SQL, Java, Data structures" maxlength="820"
+                       aria-describedby="skillsHint" autocomplete="off">
+                <p id="skillsHint" class="help">Enter up to ten skills, separated by commas. Edit any suggestions before starting.</p>
                 <div class="upload-wrapper">
-                    <span class="label-tag">Step 01: Data Ingestion</span>
-                    <div class="upload-area" id="dropZone">
-                        <div class="icon-box">
-                            <svg width="28" height="28" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
-                        </div>
-                        <p id="promptText" style="font-weight: 700; font-size: 1rem;">Click to <span style="color:var(--primary)">Upload Resume</span></p>
-                        <p style="font-size: 0.75rem; color: var(--text-dim); margin-top: 5px;">PDF or DOCX required for analysis</p>
-                        <input type="file" id="fileInput" hidden accept=".pdf,.docx">
-                        <div id="fileStatus"></div>
-                    </div>
-                    <div
-                        id="uploadError"
-                        role="alert"
-                        aria-live="polite"
-                    ></div>
+                    <input id="fileInput" type="file" accept=".pdf,.docx" hidden>
+                    <button type="button" id="importResume">Suggest skills from a resume</button>
+                    <p class="help">Optional · PDF or DOCX, up to 5 MB. Remove contact information first.</p>
+                    <p id="importStatus" role="status"></p>
                 </div>
-
-                <div class="persona-wrapper">
-                    <span class="label-tag">Step 02: Neural Persona</span>
+                <div class="persona-wrapper" id="toneChoice" hidden>
+                    <span class="label-tag">Interviewer tone</span>
                     <div class="persona-grid">
-                        <div class="persona-card selected" id="formalCard">
+                        <button type="button" class="persona-card selected" id="formalCard" aria-pressed="true">
                             <span class="p-name">Formal / Pro</span>
                             <span class="p-desc">Deep technical drilling. Strict corporate tone.</span>
-                        </div>
-                        <div class="persona-card" id="friendlyCard">
+                        </button>
+                        <button type="button" class="persona-card" id="friendlyCard" aria-pressed="false">
                             <span class="p-name">Friendly / Coach</span>
                             <span class="p-desc">Encouraging dialogue. Focused on thought process.</span>
-                        </div>
+                        </button>
                     </div>
                 </div>
 
-                <label class="checkbox-container">
-                    <input type="checkbox" id="consent">
-                    <span class="checkbox-label">I agree to resume processing, including sending extracted text to Gemini when configured.</span>
-                </label>
+                <div id="uploadError" role="alert"></div>
 
                 <button type="button" id="submitBtn" class="btn-start" disabled>
-                    <span id="btnLabel">INITIALIZE SESSION</span>
+                    <span id="btnLabel">Continue to instructions</span>
                     <div class="loading-ring" id="btnLoader"></div>
                 </button>
             </form>

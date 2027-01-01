@@ -1,0 +1,11 @@
+ALTER TABLE attempts ADD COLUMN use_ai INTEGER NOT NULL DEFAULT 0 CHECK (use_ai IN (0, 1));
+ALTER TABLE attempts ADD COLUMN question_source TEXT NOT NULL DEFAULT 'legacy';
+ALTER TABLE questions ADD COLUMN rubric TEXT;
+ALTER TABLE grading_jobs ADD COLUMN result TEXT;
+ALTER TABLE grading_jobs ADD COLUMN lease TEXT;
+ALTER TABLE grading_jobs ADD COLUMN lease_until BIGINT;
+ALTER TABLE grading_jobs ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE grading_jobs ADD COLUMN error_code TEXT;
+CREATE INDEX grading_available ON grading_jobs(status, lease_until);
+UPDATE grading_jobs SET status = 'failed', error_code = 'legacy' WHERE status = 'pending';
+UPDATE attempts SET state = 'grading_failed' WHERE state IN ('submitted', 'awaiting_evaluation');

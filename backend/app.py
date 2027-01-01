@@ -11,6 +11,7 @@ from .config import PROJECT_ROOT, settings
 from .identity import install_identity
 from .services.resume_parser import ResumeParsingError
 from .services.upload import extract_isolated
+from .services.grading import install_grading
 
 FRONTEND = PROJECT_ROOT / "frontend"
 PAGES = {"login", "selection", "instruction", "interview", "result", "history"}
@@ -21,12 +22,13 @@ def create_app(test_config=None):
     app.config.update(settings(test_config or {}))
     state = app.config["STATE_DIR"]
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
-    interviewer = InterviewAgent(app.config["GEMINI_API_KEY"])
+    interviewer = InterviewAgent(app.config["GEMINI_API_KEY"], app.config["GEMINI_MODEL"])
     app.extensions["interviewer"] = interviewer
     install_errors(app)
     install_database(app)
     install_identity(app)
     install_attempts(app)
+    install_grading(app)
     install_legacy(app)
 
     @app.after_request
@@ -62,13 +64,15 @@ def create_app(test_config=None):
     def parse_resume():
         if request.mimetype != "multipart/form-data":
             raise ApiError(415, "multipart_required", "Upload a PDF or DOCX using multipart/form-data.")
-        if list(request.files) != ["resume"] or len(request.files.getlist("resume")) != 1 or request.form:
+        if list(request.files) != ["resume"] or len(request.files.getlist("resume")) != 1 or request.form.keys() - {"useAI"}:
             raise ApiError(400, "invalid_upload", "Upload exactly one resume.")
+        if request.form.getlist("useAI") not in ([], ["true"], ["false"]):
+            raise ApiError(400, "invalid_consent", "Select whether to use AI.")
         try:
             text = extract_isolated(request.files["resume"])
         except ResumeParsingError as error:
             raise ApiError(error.status_code, "invalid_resume", str(error)) from None
-        result = interviewer.parse_resume(text)
+        result = interviewer.parse_resume(text, use_ai=request.form.get("useAI") == "true")
         skills = result.get("skills") if isinstance(result, dict) else None
         if not isinstance(skills, list) or len(skills) > 10 or any(
             not isinstance(skill, str) or not skill.strip() or len(skill) > 80 for skill in skills
@@ -76,7 +80,7 @@ def create_app(test_config=None):
             raise ApiError(502, "bad_skills", "Resume analysis returned invalid skills.")
         if not skills:
             raise ApiError(422, "no_skills", "No technical skills could be identified.")
-        return reply({"skills": skills, "experience_level": None}, "Resume analyzed successfully.")
+        return reply({"skills": skills, "source": result.get("source", "local")}, "Resume analyzed successfully.")
 
     return app
 

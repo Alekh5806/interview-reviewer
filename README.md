@@ -14,14 +14,36 @@ python -m venv .venv
 
 Open [the local app](http://127.0.0.1:5000/). This standalone command always uses local mode. Use only synthetic roster details in development. The active worksheet of `backend/Users.xlsx` needs a header row followed by enrollment (text, preserve leading zeros) and date of birth. Enter DOB as DDMMYYYY. Direct loopback requests only. Do not expose this development server through a tunnel or proxy.
 
-A private root `.env` may contain `GEMINI_API_KEY`. With a key, resume text and selected skills can be sent to Gemini. Omit the key or leave it empty to use keyword extraction and fallback questions offline. Do not paste secrets into issue reports or commit the private file.
+### Practice modes and data use
+
+Enter up to ten comma-separated topics, with or without a resume. Check suggestions before continuing. The default local mode works without a Gemini key. It uses keyword extraction and a curated subset of 64 questions from the four 200-item banks. Supported topics include SQL, data structures, Java and Python. If none match, the candidate receives a labeled general set. Local checks expect a short term or output and can miss valid paraphrases. Use `''` or `""` to explicitly answer with an empty string.
+
+To offer AI practice, provide `GEMINI_API_KEY` privately through the process environment or an ignored root `.env`. Choose `GEMINI_MODEL` explicitly for staging. The default is [gemini-3.1-flash-lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite). Do not commit credentials. The optional checkbox starts unchecked.
+
+- Opting in **before import** allows up to 2,400 characters from labeled technical lists to go to Gemini. Common contact lines are filtered. Remove personal information first because filtering is imperfect. Unchecking later cannot recall an earlier request.
+- Opting in **at setup** allows selected skills and tone to go to Gemini for generation. For generated questions, the submitted answer, question, reference and criteria go to Gemini for grading after the interview is submitted. Avoid sensitive details in these fields. Drafts, skips and local answers are excluded.
+- A provider failure at generation falls back to a labeled local or general set. A grading failure on an open answer preserves the submission and leaves the grade unavailable.
+
+### Scoring and operations
+
+Each new interview has six theory questions and four code-reasoning questions. No submitted code is executed. The proposed `practice-v1` policy assigns 5, 10 and 15 points to easy, medium and hard questions. Local questions award full credit for an accepted response. Open questions use two to four equally weighted criteria. The server checks evidence quotes against the response and calculates earned points rounded half up to hundredths per item. A matching quote alone cannot establish grading accuracy.
+
+The percentage is 100 times total earned divided by total possible, rounded half up to the nearest integer. Skips earn zero and remain in the denominator. Pending or unavailable grades withhold the percentage. Reports and **Print / Save PDF** use the same saved results. Interviews started before migration `003_grading.sql` have no rubric and remain unscored. Use the database upgrade procedure below for PostgreSQL before starting this version.
+
+Opening a submitted report processes one pending answer per request. **Retry unavailable grades** requeues eligible failures up to three grading attempts per answer. An interrupted job can be reclaimed after its 75-second lease expires. To finish work while candidates are away, schedule bounded runs of the following command using the same environment, database and model as the web service. Each run exits after the batch. Processing AI jobs can incur provider charges. For local use only, set `$env:AUTH_MODE = "local"` in the shell first.
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app backend.app grade-pending --limit 50
+```
+
+Run the [synthetic grading review](docs/GRADING_VALIDATION.md) before a pilot and after model or rubric changes. Treat these scores as practice feedback only.
 
 ### Saved interviews
 
 - Select **My interviews** on the setup page to resume a saved interview or open a previous report. After signing back in, choose the same interview. Question order and the last acknowledged draft are stored on the server, including on the first question.
 - Wait for **Draft saved** or use **Save and exit** before leaving. The editor autosaves after 600 ms of inactivity. If a submission response is lost, **Retry** repeats its request ID. Conflicting edits from another tab require reloading. Copy any unsaved changes first.
 - **New Session** preserves history. **End early** closes an unfinished attempt permanently. **Delete** requires separate confirmation and removes only that attempt and its related records.
-- Reports show the stored submission time, responses, explicit skips and server-held references. Grading jobs are recorded atomically with answers. The Phase 3 worker and rubric are pending. All-skipped attempts need no jobs.
+- Reports show the stored submission time, responses, explicit skips and server-held references. Grading jobs are recorded atomically with answers. All-skipped attempts need no jobs.
 - By default new interviews expire 90 days after creation. Set `RETENTION_DAYS` before creation to choose a different period. Expired attempts are inaccessible even before physical cleanup. In the correct environment, inspect counts with `python -m flask --app backend.app purge-expired`. Only the explicit `--apply` option permanently removes them. Schedule cleanup in the hosting environment after the retention period is approved. Old JSON files and backups require their own retention policy.
 - Local sign-in sessions expire on restart. All sign-in sessions expire after one hour. Sign out on shared devices.
 - Uploads accept one PDF or DOCX up to 5 MiB. Limits include 15 PDF pages, 60,000 characters with separators, 500 DOCX entries, 20 MiB expanded DOCX size and a 10-second worker deadline. Workers have a monitored 256 MiB RSS ceiling and additional Linux resource limits. Temporary handles close after parsing. This process boundary is not an OS security sandbox.
@@ -71,14 +93,16 @@ For integration testing with a trusted institutional OpenID Connect provider, us
 
 Fetch `GET /api/session` with same-origin credentials before signing in. Supply `data.csrfToken` as `X-CSRF-Token` on every POST, PUT and DELETE. Local login accepts enrollment and DOB. Hosted login accepts an empty JSON object and returns a provider redirect. Refresh the token after sign-in. Use `POST /api/logout` with an empty JSON object to revoke a session.
 
-Interview operations derive the candidate from the session. Omit all user IDs. API responses provide `success`, `message`, `data`, `code` and `requestId`. Login allows 20 starts per source per five minutes and five checks per account per five minutes. Question generation and parsing share a limit of 30 requests per account and 120 per source per minute. Setup allows 30 new attempts per account per minute. Resume parsing also has a five-per-account minute limit.
+Interview operations derive the candidate from the session. Omit all user IDs. API responses provide `success`, `message`, `data`, `code` and `requestId`. Login allows 20 starts per source per five minutes and five checks per account per five minutes. Question generation, parsing, grading and retry share a limit of 30 requests per account and 120 per source per minute. Setup allows 30 new attempts per account per minute. Resume parsing also has a five-per-account minute limit.
 
 | Operation | Endpoint | Request details |
 |---|---|---|
-| Create or list | `POST /api/attempts` or `GET /api/attempts?page=1` | Create with skills, persona and a unique requestId. Lists return ten items per page. |
+| Create or list | `POST /api/attempts` or `GET /api/attempts?page=1` | Create with skills, persona, a unique requestId and optional boolean useAI (default false). Lists return ten items per page. |
 | Start or resume | `POST /api/attempts/{id}/start` or `GET /api/attempts/{id}` | Start with an empty JSON object. Active attempts reuse the saved question set. |
 | Save a draft | `PUT /api/attempts/{id}/questions/{qid}/draft` | Send text and revision. Use the returned revision for the next write. |
 | Submit | `PUT /api/attempts/{id}/questions/{qid}/submission` | Send requestId, revision and action. Include answer only for the answer action. Retry identical submissions with the same requestId. |
+| Suggest skills | `POST /api/parse-resume` | Multipart resume and optional useAI string true or false. |
+| Grade or retry | `POST /api/attempts/{id}/grade` or `POST /api/attempts/{id}/retry-grading` | Empty JSON object. Process one pending answer or requeue eligible failed answers. |
 | Report | `GET /api/attempts/{id}/report` | Available after all questions have been submitted or skipped. |
 | End or delete | `POST /api/attempts/{id}/abandon` or `DELETE /api/attempts/{id}` | End with an empty object. Deletion requires confirm equal to the attempt ID. |
 
@@ -92,4 +116,4 @@ node --test tests/frontend.test.mjs
 
 The Python suite uses temporary storage, a synthetic roster, locally signed test tokens and in-memory sample documents. The JavaScript test uses Node 22.23 or newer and DOM doubles. Neither suite needs production credentials. With PostgreSQL utilities on PATH, run `python -m tests.postgres` for the integration suite. It uses a temporary password-protected cluster on a random loopback port with one schema per test and removes the test cluster on exit. Run a real provider sign-in, device and browser smoke test before release.
 
-Deployment remains on hold pending credential rotation verification, classification of the tracked roster, durable attempts, grading validation and staging checks.
+Deployment remains on hold pending credential rotation verification, classification of the tracked roster, database cutover, grading validation and staging checks.
