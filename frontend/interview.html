@@ -6,13 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Neural Session | MockPrep Pro</title>
 
-    <script>
-        (function () {
-            if (sessionStorage.getItem('isLoggedIn') !== 'true') {
-                window.location.href = 'login.html';
-            }
-        })();
-    </script>
 
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Fira+Code:wght@500;700&display=swap"
@@ -506,6 +499,28 @@
                 transform: translateX(2px);
             }
         }
+
+        .sign-out {
+            position: fixed; right: 12px; top: 8px; z-index: 1100;
+            padding: 6px 12px; color: white; background: #1e293b;
+            border: 1px solid #94a3b8; border-radius: 8px; cursor: pointer;
+        }
+        .save-bar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; width:100%;
+                    max-width:900px; color:#c7d2fe; font-size:14px; margin:12px 0; }
+        .save-bar a { color:#e0e7ff; margin-left:auto; }
+        .save-bar button { background:#4338ca; border:0; border-radius:6px; padding:6px 12px; color:white; cursor:pointer; }
+        .main-stage { overflow-y:auto; min-height:0; justify-content:safe center; }
+        .main-stage > * { flex-shrink:0; }
+        @media (max-width: 950px) {
+            body { height:auto; min-height:100vh; overflow:auto; }
+            .layout-grid { display:flex; flex-direction:column; }
+            .sidebar { order:2; align-items:center; padding:1rem; }
+            .cam-container { max-width:300px; }
+            .main-stage { padding:6rem 1rem 2rem; }
+            .top-info { padding:0 1rem; top:3rem; }
+            .q-text { font-size:1.6rem; }
+            .btn-primary, .btn-ghost { padding:.8rem .25rem; font-size:.75rem; overflow-wrap:anywhere; }
+        }
     </style>
 </head>
 
@@ -557,15 +572,20 @@
             <div class="vis-pill"><canvas id="waveCanvas"></canvas></div>
 
             <div class="input-glass">
-                <textarea id="ansInput" placeholder="Press Microphone to Start Speaking..."></textarea>
+                <textarea id="ansInput" aria-label="Your answer" maxlength="10000" readonly placeholder="Type your answer or use the microphone"></textarea>
                 <div class="toast" id="alertBox">⚠️ ALERT</div>
             </div>
 
+            <div class="save-bar">
+                <span id="saveState" role="status" aria-live="polite">Loading interview…</span>
+                <button id="retrySave" hidden>Retry</button>
+                <a href="/history.html" id="pause">Save and exit</a>
+            </div>
             <div class="controls">
-                <button type="button" class="btn-ghost" id="skipBtn" onclick="skipQ(event)">SKIP_SEGMENT</button>
+                <button type="button" class="btn-ghost" id="skipBtn">SKIP_SEGMENT</button>
 
                 <div class="mic-container">
-                    <button type="button" class="mic-btn" id="micBtn" onclick="toggleMic()">
+                    <button type="button" class="mic-btn" id="micBtn">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                             stroke-linecap="round" stroke-linejoin="round">
                             <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
@@ -574,285 +594,13 @@
                     </button>
                 </div>
 
-                <button type="button" class="btn-primary" id="submitBtn" onclick="submitAnswer(event)">COMMIT
+                <button type="button" class="btn-primary" id="submitBtn">COMMIT
                     RESPONSE</button>
             </div>
         </main>
     </div>
 
-    <script>
-        let questions = [], curr = 0, recognition, micOn = false, timerInt, secs = 0, audioCtx, analyser, dataArray;
-        const USER_ID = sessionStorage.getItem('enrollment') || "GUEST"; // Get User ID
-
-        document.addEventListener('DOMContentLoaded', async () => {
-            await initMedia();
-            loadSkills();
-            checkSessionAndLoad(); // 🛡️ REFRESH PROOF
-            initMatrix();
-        });
-
-        // --- SESSION PERSISTENCE ---
-        function checkSessionAndLoad() {
-            const savedQs = sessionStorage.getItem('active_questions');
-            const savedIdx = sessionStorage.getItem('active_index');
-
-            if (savedQs && savedIdx && parseInt(savedIdx) > 0) {
-                // If mid-session, resume
-                questions = JSON.parse(savedQs);
-                curr = parseInt(savedIdx);
-                render();
-            } else {
-                // If new or index is 0, fetch fresh
-                fetchQ();
-            }
-        }
-
-        async function fetchQ() {
-            const s = JSON.parse(sessionStorage.getItem('candidate_skills') || '[]');
-            const p = sessionStorage.getItem('session_persona') || 'Formal';
-
-            try {
-                const r = await fetch('http://127.0.0.1:5000/api/generate-questions', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ skills: s, persona: p })
-                });
-                questions = await r.json();
-                if (!Array.isArray(questions)) questions = [];
-                if (questions.length < 1) throw new Error("No Qs");
-
-                // Save new session
-                sessionStorage.setItem('active_questions', JSON.stringify(questions));
-                sessionStorage.setItem('active_index', 0);
-                render();
-            } catch {
-                // Fallback
-                questions = [{ question: "Explain TCP vs UDP.", answer: "TCP reliable, UDP fast." }];
-                sessionStorage.setItem('active_questions', JSON.stringify(questions));
-                render();
-            }
-        }
-
-        function render() {
-            if (curr >= questions.length) return finish();
-            sessionStorage.setItem('active_index', curr); // Save progress
-
-            const q = questions[curr];
-            document.getElementById('qDisplay').innerText = q.question;
-            document.getElementById('qCount').innerText = `SEQ ${String(curr + 1).padStart(2, '0')} / ${questions.length}`;
-            document.getElementById('ansInput').value = "";
-            document.getElementById('ansInput').placeholder = "Press Microphone to Start Speaking...";
-
-            if (window.speechSynthesis) {
-                window.speechSynthesis.cancel();
-                const u = new SpeechSynthesisUtterance(q.question);
-                u.rate = 1.05; u.pitch = 0.9;
-                window.speechSynthesis.speak(u);
-            }
-
-            startTimer();
-            const sb = document.getElementById('submitBtn'), sk = document.getElementById('skipBtn');
-            sb.disabled = false; sb.innerText = "COMMIT RESPONSE";
-            sk.disabled = false; sk.innerText = "SKIP_SEGMENT";
-        }
-
-        // --- SUBMIT LOGIC ---
-        async function submitAnswer(event) {
-            if (event) { event.preventDefault(); event.stopPropagation(); }
-
-            const inp = document.getElementById('ansInput').value.trim();
-            // Block empty
-            if (inp.length === 0) {
-                triggerAlert("⚠️ INPUT REQUIRED: Please answer or Skip.");
-                return;
-            }
-            // Auto Mic Off
-            if (micOn) toggleMic();
-
-            const sb = document.getElementById('submitBtn'), cq = questions[curr];
-            sb.disabled = true; sb.innerText = "PROCESSING...";
-
-            try {
-                await fetch('http://127.0.0.1:5000/api/evaluate-answer', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        userId: USER_ID, // Send User ID
-                        question: cq.question,
-                        userAnswer: inp,
-                        expectedAnswer: cq.answer || cq.ideal_answer || ""
-                    })
-                });
-            } catch (e) { console.error(e); }
-            curr++; render();
-        }
-
-        // --- SKIP LOGIC ---
-        async function skipQ(event) {
-            if (event) { event.preventDefault(); event.stopPropagation(); }
-
-            if (micOn) toggleMic();
-
-            const cq = questions[curr], sk = document.getElementById('skipBtn');
-            sk.disabled = true; sk.innerText = "SKIPPING...";
-
-            try {
-                await fetch('http://127.0.0.1:5000/api/evaluate-answer', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        userId: USER_ID, // Send User ID
-                        question: cq.question,
-                        userAnswer: "SKIPPED",
-                        expectedAnswer: cq.answer || cq.ideal_answer || "Answer unavailable"
-                    })
-                });
-            } catch (e) { }
-            curr++; render();
-        }
-
-        function finish() {
-            sessionStorage.removeItem('active_questions');
-            sessionStorage.removeItem('active_index');
-            window.location.href = "result.html";
-        }
-
-        function triggerAlert(msg) {
-            const a = document.getElementById('alertBox');
-            a.innerText = msg; a.style.display = "flex";
-            setTimeout(() => { a.style.display = "none" }, 2000);
-        }
-
-        // --- STRICT POSTURE (CENTER OF MASS) ---
-        function trackPosture() {
-            const v = document.getElementById('videoFeed'), cv = document.getElementById('procCtx'), ct = cv.getContext('2d'), camBox = document.getElementById('camBox');
-            cv.width = 32; cv.height = 24;
-
-            setInterval(() => {
-                ct.drawImage(v, 0, 0, 32, 24);
-                const d = ct.getImageData(0, 0, 32, 24);
-                let xMass = 0, totalMass = 0, brightSum = 0;
-
-                // Calculate Mass
-                for (let y = 0; y < 24; y++) {
-                    for (let x = 0; x < 32; x++) {
-                        let i = (y * 32 + x) * 4;
-                        let b = (d.data[i] + d.data[i + 1] + d.data[i + 2]) / 3;
-                        brightSum += b;
-                        if (b > 30) { xMass += x * b; totalMass += b; }
-                    }
-                }
-
-                const lux = brightSum / (32 * 24);
-                const lb = document.getElementById('lightBadge');
-                lb.innerText = lux < 30 ? "LUX: LOW" : "LUX: OK";
-                lb.style.color = lux < 30 ? "#ef4444" : "#6366f1";
-
-                const pv = document.getElementById('postureVal'), sv = document.getElementById('subjectVal');
-                let status = "OK";
-
-                if (totalMass < 5000) {
-                    status = "MISSING"; sv.innerText = "NO SUBJECT"; sv.className = "metric-val warn"; triggerAlert("⚠️ RETURN TO FRAME");
-                } else {
-                    const centerX = xMass / totalMass; // Ideal is 16
-                    // Strict: 14.5 to 17.5
-                    if (centerX < 14.5) {
-                        status = "OFF"; sv.innerText = "MOVE LEFT <<"; sv.className = "metric-val warn"; triggerAlert("⚠️ MOVE LEFT");
-                    } else if (centerX > 17.5) {
-                        status = "OFF"; sv.innerText = ">> MOVE RIGHT"; sv.className = "metric-val warn"; triggerAlert("⚠️ MOVE RIGHT");
-                    } else {
-                        sv.innerText = "CENTERED"; sv.className = "metric-val";
-                    }
-                }
-
-                if (status !== "OK") {
-                    pv.innerText = "FAIL"; pv.className = "metric-val warn"; camBox.classList.add('error-border');
-                } else {
-                    pv.innerText = "OPTIMAL"; pv.className = "metric-val"; camBox.classList.remove('error-border');
-                }
-            }, 300);
-        }
-
-        async function initMedia() {
-            try {
-                const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-                document.getElementById('videoFeed').srcObject = s;
-                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                analyser = audioCtx.createAnalyser();
-                const src = audioCtx.createMediaStreamSource(s);
-                src.connect(analyser);
-                analyser.fftSize = 64;
-                dataArray = new Uint8Array(analyser.frequencyBinCount);
-                drawWave();
-                trackPosture();
-            } catch (e) { console.error(e) }
-        }
-
-        function loadSkills() {
-            let s = ["General"];
-            try { const raw = sessionStorage.getItem('candidate_skills'); if (raw) s = JSON.parse(raw); } catch (e) { }
-            document.getElementById('skillContainer').innerHTML = s.map(t => `<div class="tag">${t}</div>`).join('');
-        }
-
-        function drawWave() {
-            requestAnimationFrame(drawWave);
-            analyser.getByteFrequencyData(dataArray);
-            const c = document.getElementById('waveCanvas'), x = c.getContext('2d');
-            c.width = c.offsetWidth; c.height = c.offsetHeight;
-            x.clearRect(0, 0, c.width, c.height);
-            const w = (c.width / dataArray.length) * 1.5;
-            let l = (c.width - (dataArray.length * w)) / 2;
-            for (let i = 0; i < dataArray.length; i++) {
-                const v = dataArray[i], h = (v / 255) * 25;
-                x.fillStyle = `rgba(99, 102, 241, ${v > 10 ? 0.9 : 0.2})`;
-                x.beginPath(); x.arc(l, c.height / 2, h / 2 + 2, 0, Math.PI * 2); x.fill(); l += w + 2
-            }
-        }
-
-        if ('webkitSpeechRecognition' in window) {
-            recognition = new webkitSpeechRecognition();
-            recognition.continuous = true; recognition.interimResults = true;
-            recognition.onresult = (e) => {
-                let s = ""; for (let i = e.resultIndex; i < e.results.length; ++i) if (e.results[i].isFinal) s += e.results[i][0].transcript + " ";
-                const el = document.getElementById('ansInput'); el.value += s; el.scrollTop = el.scrollHeight;
-            }
-        }
-
-        function toggleMic() {
-            const b = document.getElementById('micBtn'), sb = document.getElementById('submitBtn');
-            if (!micOn) {
-                recognition.start(); micOn = true; b.classList.add('active');
-                if (audioCtx.state === 'suspended') audioCtx.resume();
-                sb.disabled = true; sb.innerText = "RECORDING...";
-            } else {
-                recognition.stop(); micOn = false; b.classList.remove('active');
-                sb.disabled = false; sb.innerText = "COMMIT RESPONSE";
-            }
-        }
-
-        function startTimer() {
-            clearInterval(timerInt); secs = 0;
-            timerInt = setInterval(() => {
-                secs++;
-                const m = Math.floor(secs / 60).toString().padStart(2, '0'), s = (secs % 60).toString().padStart(2, '0');
-                document.getElementById('timer').innerText = `${m}:${s}`
-            }, 1000)
-        }
-
-        function initMatrix() {
-            const c = document.getElementById('codeCanvas'), x = c.getContext('2d');
-            c.width = window.innerWidth; c.height = window.innerHeight;
-            const d = Array(Math.floor(c.width / 20)).fill(1);
-            setInterval(() => {
-                x.fillStyle = "rgba(7, 11, 20, 0.1)"; x.fillRect(0, 0, c.width, c.height);
-                x.fillStyle = "#1e293b"; x.font = "14px monospace";
-                d.forEach((y, i) => {
-                    x.fillText(Math.random() > 0.5 ? "1" : "0", i * 20, y * 20);
-                    if (y * 20 > c.height && Math.random() > 0.99) d[i] = 0; d[i]++
-                })
-            }, 50)
-        }
-    </script>
+    <script type="module" src="/interview.js"></script>
 </body>
 
 </html>

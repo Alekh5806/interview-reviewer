@@ -48,7 +48,7 @@
             height: 100%;
             z-index: -1;
             /* Changed from 0.12 to 0.3 for better visibility */
-            opacity: 0.3; 
+            opacity: 0.3;
         }
 
         .login-card {
@@ -321,24 +321,24 @@
             <span id="typewriter"></span><span class="cursor" style="color: var(--primary);">|</span>
         </div>
 
-        <form onsubmit="handleLogin(event)">
+        <form hidden>
             <div class="form-group">
-                <label>Enrollment Number</label>
+                <label for="enrollment">Enrollment Number</label>
                 <input type="text" id="enrollment" placeholder="Username" required autocomplete="off">
             </div>
 
             <div class="form-group">
-                <label>Date of Birth (DDMMYYYY)</label>
+                <label for="dob">Date of Birth (DDMMYYYY)</label>
                 <div class="input-group">
                     <input type="password" id="dob" placeholder="Password" required>
-                    <span class="eye-toggle" onclick="togglePassword()">
+                    <button type="button" class="eye-toggle" aria-label="Show or hide date of birth" style="border:0;background:none">
                         <svg id="eyeIcon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
                             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                             stroke-linejoin="round">
                             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                             <circle cx="12" cy="12" r="3"></circle>
                         </svg>
-                    </span>
+                    </button>
                 </div>
             </div>
 
@@ -347,8 +347,9 @@
                 <div class="loader" id="loader"></div>
             </button>
 
-            <div id="error-msg"></div>
+
         </form>
+        <div id="error-msg" role="alert"></div>
     </div>
 
     <div id="success-overlay">
@@ -358,133 +359,7 @@
             Synchronizing Neural Track...</div>
     </div>
 
-    <script>
-        // --- 1. PASSWORD TOGGLE ---
-// --- 1. PASSWORD TOGGLE (WITH CYBER EFFECT) ---
-function togglePassword() {
-    const passwordInput = document.getElementById('dob');
-    const eyeIcon = document.getElementById('eyeIcon');
-    const toggleBtn = document.querySelector('.eye-toggle');
-
-    // 1. Trigger the animation class
-    toggleBtn.classList.add('cyber-glitch');
-
-    // 2. Wait 200ms (halfway through animation) to swap the icon/text
-    // This hides the instant "switch" behind the glitch visual
-    setTimeout(() => {
-        if (passwordInput.type === 'password') {
-            passwordInput.type = 'text';
-            // Switch to "Eye Off" (Slashed)
-            eyeIcon.innerHTML = '<line x1="1" y1="1" x2="23" y2="23"></line><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>';
-        } else {
-            passwordInput.type = 'password';
-            // Switch back to "Eye On" (Normal)
-            eyeIcon.innerHTML = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>';
-        }
-    }, 200);
-
-    // 3. Remove the class after animation ends so we can click it again
-    setTimeout(() => {
-        toggleBtn.classList.remove('cyber-glitch');
-    }, 400);
-}
-
-        // --- 2. TYPEWRITER ENGINE ---
-        const phrases = ["Validating enrollment data...", "Interfacing with records...", "MockPrep AI Ready.", "Authentication required."];
-        let pIdx = 0, cIdx = 0, isDeleting = false;
-        const typeEl = document.getElementById('typewriter');
-
-        function type() {
-            const current = phrases[pIdx];
-            typeEl.innerText = isDeleting ? current.substring(0, cIdx--) : current.substring(0, cIdx++);
-            let speed = isDeleting ? 40 : 70;
-            if (!isDeleting && cIdx === current.length + 1) { speed = 2000; isDeleting = true; }
-            else if (isDeleting && cIdx === 0) { isDeleting = false; pIdx = (pIdx + 1) % phrases.length; speed = 500; }
-            setTimeout(type, speed);
-        }
-
-        // --- 3. BACKEND API INTEGRATION ---
-        async function handleLogin(e) {
-            e.preventDefault();
-            const enrollment = document.getElementById('enrollment').value.trim();
-            const dob = document.getElementById('dob').value.trim();
-            const btnText = document.getElementById('btnText');
-            const loader = document.getElementById('loader');
-            const error = document.getElementById('error-msg');
-            const card = document.getElementById('loginCard');
-            const overlay = document.getElementById('success-overlay');
-
-            btnText.style.display = 'none';
-            loader.style.display = 'block';
-            error.style.display = 'none';
-
-            try {
-                const response = await fetch('http://127.0.0.1:5000/api/login', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        enrollment: enrollment,
-                        dob: dob
-                    })
-                });
-
-                const data = await response.json();
-
-                if (response.ok && data.success) {
-                    sessionStorage.setItem('isLoggedIn', 'true');
-                    sessionStorage.setItem('enrollment', enrollment);
-                    overlay.style.display = 'flex';
-                    setTimeout(() => { window.location.href = 'selection.html'; }, 1500);
-                } else {
-                    throw new Error(data.message || "Session Initialization Failed");
-                }
-            } catch (err) {
-                btnText.style.display = 'block';
-                loader.style.display = 'none';
-                error.innerText = `[ACCESS_DENIED]: ${err.message.toUpperCase()}`;
-                error.style.display = 'block';
-                card.style.animation = 'none';
-                void card.offsetWidth;
-                card.style.animation = 'shake 0.4s';
-            }
-        }
-
-        // --- 4. MATRIX BACKGROUND ---
-        const canvas = document.getElementById('codeCanvas');
-        const ctx = canvas.getContext('2d');
-        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
-        window.addEventListener('resize', resize);
-        resize();
-
-        const chars = "01".split("");
-        const fontSize = 16;
-        const columns = canvas.width / fontSize;
-        const drops = Array(Math.floor(columns)).fill(1);
-
-        function draw() {
-            // This creates the fading trail effect
-            ctx.fillStyle = "rgba(2, 6, 23, 0.15)";
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-            // CHANGED: Use your primary color (#6366f1) so the numbers glow
-            // previously it was "#1e293b" which was too dark
-            ctx.fillStyle = "#141553"; 
-            
-            ctx.font = fontSize + "px 'Fira Code'";
-            for (let i = 0; i < drops.length; i++) {
-                const char = chars[Math.floor(Math.random() * chars.length)];
-                ctx.fillText(char, i * fontSize, drops[i] * fontSize);
-                
-                // Randomly reset drops to create the rain effect
-                if (drops[i] * fontSize > canvas.height && Math.random() > 0.985) drops[i] = 0;
-                drops[i]++;
-            }
-        }
-        setInterval(draw, 33);
-        type();
-    </script>
+    <script type="module" src="/login.js"></script>
 </body>
 
 </html>
