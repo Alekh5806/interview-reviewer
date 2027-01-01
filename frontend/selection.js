@@ -111,6 +111,8 @@ function handleUpload(file) {
     }
 
     // Save valid uploaded file
+    setupKey = crypto.randomUUID();
+    parsedSkills = null;
     config.hasFile = true;
     config.selectedFile = file;
 
@@ -131,7 +133,7 @@ function updatePersona(type, el) {
     document.querySelectorAll('.persona-card').forEach(c => c.classList.remove('selected'));
     el.classList.add('selected');
     config.persona = type;
-    sessionStorage.setItem('session_persona', type);
+    setupKey = crypto.randomUUID();
 }
 
 // ==========================================
@@ -167,7 +169,8 @@ function checkForm() {
 // BACKEND RESUME ANALYSIS
 // ==========================================
 
-let busy = false;
+let busy = false, parsedSkills;
+let setupKey = crypto.randomUUID();
 dropZone.addEventListener('click', event => {
     if (event.target !== fileInput && !busy) fileInput.click();
 });
@@ -195,12 +198,11 @@ submit.addEventListener('click', async () => {
     const formData = new FormData();
     formData.append('resume', config.selectedFile);
     try {
-        const result = await api('parse-resume', formData);
-        sessionStorage.setItem('candidate_skills', JSON.stringify(result.skills));
-        sessionStorage.setItem('session_persona', config.persona);
-        sessionStorage.removeItem('active_questions');
-        sessionStorage.removeItem('active_index');
-        location.assign('/instruction.html');
+        parsedSkills ??= (await api('parse-resume', formData)).skills;
+        const setup = await api('attempts', {
+            skills: parsedSkills, persona: config.persona, requestId: setupKey
+        });
+        location.assign('/instruction.html?id=' + setup.id);
     } catch (err) {
         showUploadError(err.message);
         label.textContent = 'Retry analysis';

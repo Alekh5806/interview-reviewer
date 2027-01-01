@@ -16,12 +16,42 @@ Open [the local app](http://127.0.0.1:5000/). This standalone command always use
 
 A private root `.env` may contain `GEMINI_API_KEY`. With a key, resume text and selected skills can be sent to Gemini. Omit the key or leave it empty to use keyword extraction and fallback questions offline. Do not paste secrets into issue reports or commit the private file.
 
-### Current scope
+### Saved interviews
 
-- The server stores accounts, session revocations, rate counters and per-candidate JSON history under ignored `instance/`. Local sessions expire on restart. All sessions expire after one hour. Sign out on shared devices.
-- Existing `backend/interview_history.json` remains untouched. No automatic migration or merging by enrollment. The current New Session action still clears the signed-in candidate's entire practice history after confirmation.
-- Until the attempt migration, use one application process. Reference answers are client-visible and the report displays saved answers without a grade. Use Print / Save PDF to export from the browser.
+- Select **My interviews** on the setup page to resume a saved interview or open a previous report. After signing back in, choose the same interview. Question order and the last acknowledged draft are stored on the server, including on the first question.
+- Wait for **Draft saved** or use **Save and exit** before leaving. The editor autosaves after 600 ms of inactivity. If a submission response is lost, **Retry** repeats its request ID. Conflicting edits from another tab require reloading. Copy any unsaved changes first.
+- **New Session** preserves history. **End early** closes an unfinished attempt permanently. **Delete** requires separate confirmation and removes only that attempt and its related records.
+- Reports show the stored submission time, responses, explicit skips and server-held references. Grading jobs are recorded atomically with answers. The Phase 3 worker and rubric are pending. All-skipped attempts need no jobs.
+- By default new interviews expire 90 days after creation. Set `RETENTION_DAYS` before creation to choose a different period. Expired attempts are inaccessible even before physical cleanup. In the correct environment, inspect counts with `python -m flask --app backend.app purge-expired`. Only the explicit `--apply` option permanently removes them. Schedule cleanup in the hosting environment after the retention period is approved. Old JSON files and backups require their own retention policy.
+- Local sign-in sessions expire on restart. All sign-in sessions expire after one hour. Sign out on shared devices.
 - Uploads accept one PDF or DOCX up to 5 MiB. Limits include 15 PDF pages, 60,000 characters with separators, 500 DOCX entries, 20 MiB expanded DOCX size and a 10-second worker deadline. Workers have a monitored 256 MiB RSS ceiling and additional Linux resource limits. Temporary handles close after parsing. This process boundary is not an OS security sandbox.
+
+## Data storage and migration
+
+Development defaults to SQLite in the ignored `instance/local-identity.sqlite3` file. Its schema upgrades automatically and preserves existing account IDs. Local sign-in still validates enrollment and DOB against the workbook. To exercise PostgreSQL locally set `LOCAL_DATABASE_URL` to a dedicated development database and run the upgrade command below before starting the server.
+
+Hosted OIDC requires a separate `DATABASE_URL` pointing to a private PostgreSQL database. Use a PostgreSQL URL with the role, password, host, port and database, and configure TLS for hosted connections. Do not share databases between environments. The application never provisions a database, reads unrelated services or guesses credentials. PostgreSQL schema upgrades are explicit.
+
+### Cutover procedure
+
+1. Back up existing data and practice restoration on a copy. Pause writes. Use the appropriate identity mode and database URL for the destination. In a separate PowerShell session for **local mode only**, set `$env:AUTH_MODE = 'local'`. For hosted operations use `oidc` and the settings below.
+2. Run versioned migrations against the dedicated database. The upgrade command serializes upgrades and records applied versions. Do not edit an applied SQL migration.
+3. Inspect the legacy counts. The identity import is only for Phase 1. It does not copy Phase 2 interviews between databases. Choose the destination before collecting real attempts. For a PostgreSQL transition from Phase 1, dry-run identity transfer using the matching SQLite database. Confirm source count equals existing plus new. Rerun with `--apply` to transfer mappings and disabled flags only. Conflicts roll back the entire batch. Recheck counts. Users sign in again.
+4. The optional workbook import only seeds local account IDs. Use a reviewed, private copy with text enrollment cells. Invalid dates, duplicate IDs and numeric identifiers are excluded. Verify any numeric IDs against the authoritative roster before converting them to text, preserving leading zeros. DOB is not copied. No roster is imported into hosted mode.
+5. Keep the original flat JSON history files isolated. They lack reliable attempt boundaries and are excluded from live reads and writes. Reconcile any nonempty arrays manually before deciding how to archive them. Neither the audit nor the migration modifies these originals.
+6. Test login, setup, resume, retry and report access before reopening writes. For rollback, stop traffic, preserve new submissions, then revert the application and data to a consistent backup. Never roll back over new accepted answers.
+
+Example PowerShell commands for a **local PostgreSQL** cutover after setting `LOCAL_DATABASE_URL` in your private environment. Run identity transfer only if the Phase 1 source file exists. For hosted transfer use the hosted configuration and `instance/oidc-identity.sqlite3` instead.
+
+```powershell
+$env:AUTH_MODE = "local"
+.\.venv\Scripts\python.exe -m flask --app backend.app db-upgrade
+.\.venv\Scripts\python.exe -m flask --app backend.app audit-legacy
+.\.venv\Scripts\python.exe -m flask --app backend.app import-identities instance/local-identity.sqlite3
+.\.venv\Scripts\python.exe -m flask --app backend.app import-roster backend/Users.xlsx
+```
+
+The last two commands perform dry runs. The audit only reports aggregate counts.
 
 ## Hosted sign-in configuration
 
@@ -39,9 +69,18 @@ For integration testing with a trusted institutional OpenID Connect provider, us
 
 ### API contract
 
-Fetch `GET /api/session` with same-origin credentials before signing in. Supply `data.csrfToken` as `X-CSRF-Token` on every POST. Local login accepts enrollment and DOB. Hosted login accepts an empty JSON object and returns a provider redirect. Refresh the token after sign-in. Use `POST /api/logout` with an empty JSON object to revoke a session.
+Fetch `GET /api/session` with same-origin credentials before signing in. Supply `data.csrfToken` as `X-CSRF-Token` on every POST, PUT and DELETE. Local login accepts enrollment and DOB. Hosted login accepts an empty JSON object and returns a provider redirect. Refresh the token after sign-in. Use `POST /api/logout` with an empty JSON object to revoke a session.
 
-Interview operations derive the candidate from the session. Omit all user IDs. API responses provide `success`, `message`, `data`, `code` and `requestId`. Login allows 20 starts per source per five minutes and five checks per account per five minutes. Interview operations share a limit of 30 requests per account and 120 per source per minute. Resume parsing also has a five-per-account minute limit.
+Interview operations derive the candidate from the session. Omit all user IDs. API responses provide `success`, `message`, `data`, `code` and `requestId`. Login allows 20 starts per source per five minutes and five checks per account per five minutes. Question generation and parsing share a limit of 30 requests per account and 120 per source per minute. Setup allows 30 new attempts per account per minute. Resume parsing also has a five-per-account minute limit.
+
+| Operation | Endpoint | Request details |
+|---|---|---|
+| Create or list | `POST /api/attempts` or `GET /api/attempts?page=1` | Create with skills, persona and a unique requestId. Lists return ten items per page. |
+| Start or resume | `POST /api/attempts/{id}/start` or `GET /api/attempts/{id}` | Start with an empty JSON object. Active attempts reuse the saved question set. |
+| Save a draft | `PUT /api/attempts/{id}/questions/{qid}/draft` | Send text and revision. Use the returned revision for the next write. |
+| Submit | `PUT /api/attempts/{id}/questions/{qid}/submission` | Send requestId, revision and action. Include answer only for the answer action. Retry identical submissions with the same requestId. |
+| Report | `GET /api/attempts/{id}/report` | Available after all questions have been submitted or skipped. |
+| End or delete | `POST /api/attempts/{id}/abandon` or `DELETE /api/attempts/{id}` | End with an empty object. Deletion requires confirm equal to the attempt ID. |
 
 ## Offline checks
 
@@ -51,6 +90,6 @@ Interview operations derive the candidate from the session. Omit all user IDs. A
 node --test tests/frontend.test.mjs
 ```
 
-The Python suite uses temporary storage, a synthetic roster, locally signed test tokens and in-memory sample documents. The JavaScript test uses Node 22.23 or newer and DOM doubles. Neither suite needs production credentials. Run a real provider sign-in, device and browser smoke test before release.
+The Python suite uses temporary storage, a synthetic roster, locally signed test tokens and in-memory sample documents. The JavaScript test uses Node 22.23 or newer and DOM doubles. Neither suite needs production credentials. With PostgreSQL utilities on PATH, run `python -m tests.postgres` for the integration suite. It uses a temporary password-protected cluster on a random loopback port with one schema per test and removes the test cluster on exit. Run a real provider sign-in, device and browser smoke test before release.
 
 Deployment remains on hold pending credential rotation verification, classification of the tracked roster, durable attempts, grading validation and staging checks.

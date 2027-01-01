@@ -1,7 +1,6 @@
 """Server-side session revocation, invitation records and bounded rate windows."""
 import hashlib
 import secrets
-import sqlite3
 import time
 from datetime import datetime
 from uuid import uuid4
@@ -11,13 +10,8 @@ from authlib.integrations.flask_client import OAuth
 from flask import current_app, g, redirect, request, session
 
 from .api import ApiError, body, field, reply
+from .database import db
 from .roster import matches
-
-
-def db():
-    if "identity_db" not in g:
-        g.identity_db = sqlite3.connect(current_app.config["IDENTITY_DB"], timeout=5)
-    return g.identity_db
 
 
 def digest(value):
@@ -26,11 +20,11 @@ def digest(value):
 
 def limit(bucket, key, maximum, seconds=60):
     now = int(time.time())
-    with db() as conn:
+    with db().transaction() as conn:
         conn.execute("DELETE FROM limits WHERE expires <= ?", (now,))
         count = conn.execute("""
             INSERT INTO limits VALUES (?, ?, 1, ?)
-            ON CONFLICT(bucket, key_hash) DO UPDATE SET hits = hits + 1
+            ON CONFLICT(bucket, key_hash) DO UPDATE SET hits = limits.hits + 1
             RETURNING hits
         """, (bucket, digest(key), now + seconds)).fetchone()[0]
     if count > maximum:
@@ -39,7 +33,7 @@ def limit(bucket, key, maximum, seconds=60):
 
 def revoke():
     if "sid" in session:
-        with db() as conn:
+        with db().transaction() as conn:
             conn.execute("DELETE FROM sessions WHERE sid = ?", (digest(session["sid"]),))
     session.clear()
 
@@ -49,14 +43,16 @@ def sign_in(identity, subject):
     revoke()
     sid = secrets.token_urlsafe(32)
     now = int(time.time())
-    with db() as conn:
+    with db().transaction() as conn:
         conn.execute("DELETE FROM sessions WHERE expires <= ?", (now,))
         if current_app.config["AUTH_MODE"] == "local":
-            conn.execute("INSERT OR IGNORE INTO accounts VALUES (?, ?, ?, 1)",
+            conn.execute("INSERT INTO accounts VALUES (?, ?, ?, 1) ON CONFLICT DO NOTHING",
                          (uuid4().hex, identity, subject))
-        conn.execute("UPDATE OR IGNORE accounts SET subject = ? WHERE identity = ? AND subject IS NULL AND active = 1",
-                     (subject, identity))
-        row = conn.execute("SELECT id FROM accounts WHERE identity = ? AND subject = ? AND active = 1",
+        conn.execute("UPDATE accounts SET subject = ? WHERE identity = ? AND subject IS NULL AND active = 1 "
+                     "AND NOT EXISTS (SELECT 1 FROM accounts WHERE subject = ?)",
+                     (subject, identity, subject))
+        lock = " FOR UPDATE" if conn.postgres else ""
+        row = conn.execute("SELECT id FROM accounts WHERE identity = ? AND subject = ? AND active = 1" + lock,
                            (identity, subject)).fetchone()
         if not row:
             raise ApiError(403, "not_invited", "Account unavailable. Contact your administrator.")
@@ -98,7 +94,7 @@ def guard():
 
     if request.endpoint not in {"current_session", "login"} and not g.owner:
         raise ApiError(401, "login_required", "Please sign in again.")
-    if request.args:
+    if request.args and request.endpoint != "list_attempts":
         raise ApiError(400, "unexpected_query", "Query parameters are not accepted.")
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         token = request.headers.get("X-CSRF-Token", "")
@@ -106,38 +102,17 @@ def guard():
             raise ApiError(403, "csrf_failed", "Your session changed. Reload and try again.")
         if request.endpoint != "parse_resume":
             request.max_content_length = 64 * 1024
-        if request.endpoint in {"parse_resume", "generate", "evaluate"}:
+        if request.endpoint in {"parse_resume", "start_attempt"}:
             limit("provider_ip", request.remote_addr, 120)
             limit("provider_user", g.owner, 30)
+        if request.endpoint == "create_attempt":
+            limit("setups", g.owner, 30)
         if request.endpoint == "parse_resume":
             limit("uploads", g.owner, 5)
 
 
 def install_identity(app):
     cfg = app.config
-    cfg["IDENTITY_DB"] = cfg["STATE_DIR"] / (cfg["AUTH_MODE"] + "-identity.sqlite3")
-
-    @app.teardown_appcontext
-    def close(_error):
-        conn = g.pop("identity_db", None)
-        if conn:
-            conn.close()
-
-    with app.app_context():
-        db().executescript("""
-            CREATE TABLE IF NOT EXISTS accounts (
-                id TEXT PRIMARY KEY, identity TEXT UNIQUE NOT NULL,
-                subject TEXT UNIQUE, active INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS sessions (
-                sid TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS limits (
-                bucket TEXT, key_hash TEXT, hits INTEGER, expires INTEGER,
-                PRIMARY KEY(bucket, key_hash)
-            );
-            CREATE INDEX IF NOT EXISTS limit_expiry ON limits(expires);
-        """)
     app.before_request(guard)
 
     @app.cli.command("candidate")
@@ -152,14 +127,14 @@ def install_identity(app):
             key = "email:" + identifier.casefold()
         else:
             key = "local:" + identifier
-        with db() as conn:
+        with db().transaction() as conn:
             if action == "invite":
                 if cfg["AUTH_MODE"] != "oidc":
                     raise click.ClickException("Invitations require hosted mode.")
-                conn.execute("INSERT OR IGNORE INTO accounts VALUES (?, ?, NULL, 1)", (uuid4().hex, key))
+                conn.execute("INSERT INTO accounts VALUES (?, ?, NULL, 1) ON CONFLICT DO NOTHING", (uuid4().hex, key))
             else:
                 if not conn.execute("UPDATE accounts SET active = ? WHERE identity = ?",
-                                    (action == "enable", key)).rowcount:
+                                    (int(action == "enable"), key)).rowcount:
                     raise click.ClickException("No matching account.")
                 if action == "disable":
                     conn.execute("DELETE FROM sessions WHERE owner IN (SELECT id FROM accounts WHERE identity = ?)",

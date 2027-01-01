@@ -1,24 +1,13 @@
-import { api, startPage } from './api.js';
+import { api, attemptId, startPage } from './api.js';
 
 await startPage();
+const id = attemptId();
 const container = document.getElementById('auditLog');
 const status = document.getElementById('auditStatus');
 const [restart, printButton] = document.querySelectorAll('.dock-btn');
 printButton.disabled = true;
 printButton.addEventListener('click', () => window.print());
-restart.addEventListener('click', async () => {
-    if (!confirm('Start again and clear all of your saved answers?')) return;
-    restart.disabled = true;
-    try {
-        await api('clear-session', {});
-        sessionStorage.removeItem('active_questions');
-        sessionStorage.removeItem('active_index');
-        location.assign('/selection.html');
-    } catch (err) {
-        status.textContent = err.message;
-        restart.disabled = false;
-    }
-});
+restart.addEventListener('click', () => location.assign('/selection.html'));
 
 function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -36,18 +25,22 @@ function box(kind, label, text) {
 function renderAnswer(row, index) {
     const card = element('article', 'audit-card');
     const compare = element('div', 'compare-grid');
-    compare.append(box('user', 'Your response', row.user_answer),
-        box('neural', 'Reference answer', row.expected_answer || 'No reference provided.'));
+    compare.append(box('user', 'Your response', row.action === 'skip' ? 'Skipped' : row.user_answer),
+        box('neural', 'Reference answer', row.expected_answer === '' ? '(empty string)' : row.expected_answer));
     card.append(element('span', 'audit-id', 'Question ' + (index + 1)),
         element('div', 'question-text', row.question), compare,
-        box('neural', 'Analysis', row.evaluation));
+        box('neural', 'Analysis', row.action === 'skip' ? 'Skipped' :
+            row.evaluation || (row.grading === 'failed' ? 'Grading unavailable.' : 'Awaiting evaluation.')));
     container.append(card);
 }
 
 initMatrix();
 try {
-    const rows = await api('history');
-    status.textContent = rows.length ? 'Saved responses: ' + rows.length : 'No saved responses.';
+    const report = await api('attempts/' + id + '/report');
+    const rows = report.answers;
+    const submitted = new Date(report.submittedAt * 1000).toLocaleString();
+    const skipped = rows.filter(row => row.action === 'skip').length;
+    status.textContent = submitted + ' · ' + (rows.length - skipped) + ' answered · ' + skipped + ' skipped';
     rows.forEach(renderAnswer);
     printButton.disabled = !rows.length;
 } catch (err) {

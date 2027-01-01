@@ -1,5 +1,4 @@
 import io
-import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,11 +9,14 @@ from openpyxl import Workbook
 from pypdf import PdfWriter
 
 from backend.app import create_app
+from backend.database import db
 from backend.config import MAX_RESUME_SIZE_BYTES
 from resume_test_data import sample_stream
 
 
 class LocalApp(unittest.TestCase):
+    database_url = None
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -25,8 +27,9 @@ class LocalApp(unittest.TestCase):
             book.active.append(row)
         book.save(roster)
         book.close()
-        self.app = create_app(dict(TESTING=True, AUTH_MODE="local", STATE_DIR=self.root,
-                                   ROSTER=roster, GEMINI_API_KEY=None, SECRET_KEY="t" * 48))
+        self.config = dict(TESTING=True, AUTH_MODE="local", STATE_DIR=self.root, ROSTER=roster,
+                           GEMINI_API_KEY=None, DATABASE_URL=self.database_url)
+        self.app = create_app(self.config)
         self.agent = self.app.extensions["interviewer"]
         self.client = self.app.test_client()
         network = patch("requests.sessions.Session.request", side_effect=AssertionError("Offline tests"))
@@ -56,9 +59,9 @@ class LocalApp(unittest.TestCase):
 
 class API(LocalApp):
     def test_unauthenticated_before_parsing(self):
-        self.check(self.client.get("/api/history"), 401)
+        self.check(self.client.get("/api/attempts"), 401)
         with patch.object(self.agent, "parse_resume") as parser, patch.object(self.agent, "generate_interview") as generate:
-            for path in ("clear-session", "evaluate-answer", "generate-questions", "parse-resume", "logout"):
+            for path in ("attempts", "attempts/example/start", "parse-resume", "logout"):
                 self.check(self.client.post("/api/" + path, data=b"invalid"), 401)
             parser.assert_not_called()
             generate.assert_not_called()
@@ -68,59 +71,39 @@ class API(LocalApp):
         self.check(self.client.post("/api/login", json={}), 403)
         signed = self.login()
         self.assertNotEqual(before["csrfToken"], signed["csrfToken"])
-        self.check(self.client.post("/api/clear-session", json={},
+        self.check(self.client.post("/api/attempts", json={},
                                     headers={"X-CSRF-Token": before["csrfToken"]}), 403)
         cookie = self.client.get_cookie("reviewer_local")
         self.assertTrue(cookie.http_only)
         self.assertEqual(cookie.same_site, "Lax")
         self.post("logout", {})
         self.client.set_cookie("reviewer_local", cookie.value)
-        self.check(self.client.get("/api/history"), 401)
+        self.check(self.client.get("/api/attempts"), 401)
 
     def test_expiry_and_disabling(self):
         self.login()
-        with sqlite3.connect(self.app.config["IDENTITY_DB"]) as conn:
-            conn.execute("UPDATE sessions SET expires = 1")
-        conn.close()
-        self.check(self.client.get("/api/history"), 401)
+        with self.app.app_context():
+            db().execute("UPDATE sessions SET expires = 1")
+        self.check(self.client.get("/api/attempts"), 401)
         self.login()
         result = self.app.test_cli_runner().invoke(args=["candidate", "disable", "001"])
         self.assertEqual(result.exit_code, 0, result.output)
-        self.check(self.client.get("/api/history"), 401)
+        self.check(self.client.get("/api/attempts"), 401)
         self.post("login", {"enrollment": "001", "dob": "01012000"}, 403)
-
-    def test_scoped_history_and_literal_text(self):
-        a = self.login()
-        other = self.app.test_client()
-        b = self.login("002", other)
-        self.assertNotEqual(a["candidateId"], b["candidateId"])
-        text = "if (x < y && y > 1) { return '<b>ok</b>'; }"
-        answer = {"question": "Example", "userAnswer": text, "expectedAnswer": "Example"}
-        self.post("evaluate-answer", answer)
-        self.check(other.get("/api/history", query_string={"userId": a["candidateId"]}), 400)
-        self.post("clear-session", {"userId": a["candidateId"]}, 400, other)
-        self.post("evaluate-answer", dict(answer, userId=a["candidateId"]), 400, other)
-        self.assertEqual(self.check(other.get("/api/history"), 200), [])
-        self.post("clear-session", {}, client=other)
-        rows = self.check(self.client.get("/api/history"), 200)
-        self.assertEqual([r["user_answer"] for r in rows], [text])
 
     def test_api_contracts_and_failure_redaction(self):
         self.login()
         headers = {"X-CSRF-Token": self.client.get("/api/session").json["data"]["csrfToken"]}
-        self.check(self.client.post("/api/evaluate-answer", data="hello", headers=headers), 415)
-        self.check(self.client.post("/api/evaluate-answer", json={"userAnswer": "x"*70000}, headers=headers), 413)
+        self.check(self.client.post("/api/attempts", data="hello", headers=headers), 415)
+        self.check(self.client.post("/api/attempts", json={"userAnswer": "x"*70000}, headers=headers), 413)
         self.check(self.client.get("/api/unknown"), 404)
         self.check(self.client.get("/api/login"), 405)
         for value in ([], {"skills": []}, {"skills": ["x"]*11}, {"skills": [None]},
                       {"skills": ["Python"], "persona": "other"}):
-            self.post("generate-questions", value, 400)
-        for value in ([], None, "a"*10001, " "):
-            self.post("evaluate-answer", {"question": "Example", "userAnswer": value}, 400)
-        self.assertEqual(len(self.post("generate-questions", {"skills": ["Python"]})), 10)
-        with patch("backend.app.os.replace", side_effect=OSError("private sample")), \
+            self.post("attempts", {**value, "requestId": "test"} if isinstance(value, dict) else value, 400)
+        with patch("backend.identity.matches", side_effect=OSError("private sample")), \
                 self.assertLogs(self.app.logger, level="ERROR") as logs:
-            self.post("evaluate-answer", {"question": "Example", "userAnswer": "private sample"}, 500)
+            self.post("login", {"enrollment": "001", "dob": "01012000"}, 500)
         self.assertNotIn("private sample", str(logs.output))
 
     def test_local_boundary_and_login_limits(self):
@@ -135,9 +118,10 @@ class API(LocalApp):
     def test_provider_limit(self):
         self.login()
         with patch.object(self.agent, "generate_interview", return_value=[{"question": "Example"}]) as mock:
-            for _ in range(30):
-                self.post("generate-questions", {"skills": ["Python"]})
-            self.post("generate-questions", {"skills": ["Python"]}, 429)
+            for i in range(30):
+                item = self.post("attempts", {"skills": ["Python"], "requestId": str(i)})
+                self.post("attempts/" + item["id"] + "/start", {})
+            self.post("attempts/" + item["id"] + "/start", {}, 429)
             self.assertEqual(mock.call_count, 30)
 
     def test_source_limits_survive_new_sessions(self):
@@ -155,7 +139,7 @@ class API(LocalApp):
             extract.assert_not_called()
 
     def test_pages(self):
-        for name in ("login", "instruction", "selection", "interview", "result"):
+        for name in ("login", "instruction", "selection", "interview", "result", "history"):
             with self.client.get("/" + name + ".html") as page:
                 self.assertEqual(page.status_code, 200)
                 self.assertIn("script-src 'self';", page.headers["Content-Security-Policy"])

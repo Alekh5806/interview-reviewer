@@ -17,10 +17,12 @@ EMAIL = "candidate@example.test"
 
 
 class HostedLogin(unittest.TestCase):
+    database_url = None
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.app = create_app(dict(TESTING=True, STATE_DIR=Path(tmp.name), AUTH_MODE="oidc",
+        self.app = create_app(dict(TESTING=True, DATABASE_URL=self.database_url, STATE_DIR=Path(tmp.name), AUTH_MODE="oidc",
                                    SECRET_KEY="s" * 48, PUBLIC_ORIGIN=ORIGIN,
                                    OIDC_ISSUER=ISSUER, OIDC_CLIENT_ID="practice",
                                    OIDC_CLIENT_SECRET="test-only", GEMINI_API_KEY=None))

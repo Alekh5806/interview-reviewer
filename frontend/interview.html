@@ -505,6 +505,22 @@
             padding: 6px 12px; color: white; background: #1e293b;
             border: 1px solid #94a3b8; border-radius: 8px; cursor: pointer;
         }
+        .save-bar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; width:100%;
+                    max-width:900px; color:#c7d2fe; font-size:14px; margin:12px 0; }
+        .save-bar a { color:#e0e7ff; margin-left:auto; }
+        .save-bar button { background:#4338ca; border:0; border-radius:6px; padding:6px 12px; color:white; cursor:pointer; }
+        .main-stage { overflow-y:auto; min-height:0; justify-content:safe center; }
+        .main-stage > * { flex-shrink:0; }
+        @media (max-width: 950px) {
+            body { height:auto; min-height:100vh; overflow:auto; }
+            .layout-grid { display:flex; flex-direction:column; }
+            .sidebar { order:2; align-items:center; padding:1rem; }
+            .cam-container { max-width:300px; }
+            .main-stage { padding:6rem 1rem 2rem; }
+            .top-info { padding:0 1rem; top:3rem; }
+            .q-text { font-size:1.6rem; }
+            .btn-primary, .btn-ghost { padding:.8rem .25rem; font-size:.75rem; overflow-wrap:anywhere; }
+        }
     </style>
 </head>
 
@@ -556,10 +572,15 @@
             <div class="vis-pill"><canvas id="waveCanvas"></canvas></div>
 
             <div class="input-glass">
-                <textarea id="ansInput" placeholder="Press Microphone to Start Speaking..."></textarea>
+                <textarea id="ansInput" aria-label="Your answer" maxlength="10000" readonly placeholder="Type your answer or use the microphone"></textarea>
                 <div class="toast" id="alertBox">⚠️ ALERT</div>
             </div>
 
+            <div class="save-bar">
+                <span id="saveState" role="status" aria-live="polite">Loading interview…</span>
+                <button id="retrySave" hidden>Retry</button>
+                <a href="/history.html" id="pause">Save and exit</a>
+            </div>
             <div class="controls">
                 <button type="button" class="btn-ghost" id="skipBtn">SKIP_SEGMENT</button>
 

@@ -1,6 +1,7 @@
-import { startPage } from './api.js';
+import { attemptId, startPage } from './api.js';
 
 await startPage();
+const id = attemptId();
 document.querySelector('.btn-begin').addEventListener('click', start);
 // --- TYPEWRITER ENGINE ---
 const phrases = [
@@ -22,7 +23,7 @@ function type() {
 }
 
 function start() {
-    window.location.href = 'interview.html';
+    location.assign('/interview.html?id=' + id);
 }
 
 // --- MATRIX ENGINE ---

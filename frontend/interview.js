@@ -1,91 +1,148 @@
-import { api, startPage } from './api.js';
+import { api, attemptId, startPage } from './api.js';
 
-let questions = [], curr = 0, recognition, micOn = false, timerInt, secs = 0, audioCtx, analyser, dataArray;
 await startPage();
+const id = attemptId();
+const base = 'attempts/' + id;
 const submit = document.getElementById('submitBtn');
 const skip = document.getElementById('skipBtn');
 const mic = document.getElementById('micBtn');
-submit.disabled = skip.disabled = mic.disabled = true;
-submit.addEventListener('click', () => sendAnswer(false));
-skip.addEventListener('click', () => sendAnswer(true));
-mic.addEventListener('click', toggleMic);
+const input = document.getElementById('ansInput');
+const feedback = document.getElementById('saveState');
+const retry = document.getElementById('retrySave');
+let questions = [], curr = 0, busy = true, pending, debounce, saving = Promise.resolve();
+let recognition, micOn = false, timerInt, secs = 0, audioCtx, analyser, dataArray;
+
+function lock(value) {
+    busy = input.readOnly = submit.disabled = skip.disabled = value;
+    mic.disabled = value || !recognition || !audioCtx;
+}
+
+function show(message, canRetry = false) {
+    feedback.textContent = message;
+    retry.hidden = !canRetry;
+}
+
+function endpoint(item, operation) {
+    return base + '/questions/' + item.id + '/' + operation;
+}
 
 async function loadQuestions() {
-    const skills = JSON.parse(sessionStorage.getItem('candidate_skills') || '[]');
-    if (!skills.length) {
-        location.replace('/selection.html');
-        return;
-    }
-    loadSkills();
+    lock(true);
     try {
-        const cached = sessionStorage.getItem('active_questions');
-        questions = cached ? JSON.parse(cached) : await api('generate-questions', {
-            skills, persona: sessionStorage.getItem('session_persona') || 'Formal'
-        });
-        sessionStorage.setItem('active_questions', JSON.stringify(questions));
-        curr = Number(sessionStorage.getItem('active_index') || 0);
+        let attempt = await api(base);
+        if (attempt.status === 'setup') attempt = await api(base + '/start', {});
+        if (attempt.status === 'abandoned') return location.replace('/history.html');
+        if (attempt.submittedAt) return finish();
+        questions = attempt.questions;
+        curr = questions.findIndex(q => !q.action);
+        if (curr < 0) return finish();
+        loadSkills(attempt.skills);
         render();
-    } catch (err) {
-        document.getElementById('qDisplay').textContent = err.message + ' Reload to retry.';
+    } catch (error) {
+        document.getElementById('qDisplay').textContent = 'Unable to load your interview.';
+        show(error.message, true);
     }
 }
 
 function render() {
-    if (curr >= questions.length) return finish();
-    sessionStorage.setItem('active_index', curr); // Save progress
-
     const q = questions[curr];
-    document.getElementById('qDisplay').innerText = q.question;
-    document.getElementById('qCount').innerText = `SEQ ${String(curr + 1).padStart(2, '0')} / ${questions.length}`;
-    document.getElementById('ansInput').value = "";
-    document.getElementById('ansInput').placeholder = "Press Microphone to Start Speaking...";
-
+    if (!q) return finish();
+    pending = null;
+    document.getElementById('qDisplay').textContent = q.question;
+    document.getElementById('qCount').textContent = 'Question ' + (curr + 1) + ' of ' + questions.length;
+    input.value = q.draft;
+    show(q.draft ? 'Saved draft restored' : 'Drafts save automatically');
+    lock(false);
+    startTimer();
     if (window.speechSynthesis) {
         window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(q.question);
-        u.rate = 1.05; u.pitch = 0.9;
-        window.speechSynthesis.speak(u);
+        const utterance = new SpeechSynthesisUtterance(q.question);
+        utterance.rate = 1.05;
+        window.speechSynthesis.speak(utterance);
     }
-
-    mic.disabled = !recognition || !audioCtx;
-    startTimer();
-    const sb = document.getElementById('submitBtn'), sk = document.getElementById('skipBtn');
-    sb.disabled = false; sb.innerText = "COMMIT RESPONSE";
-    sk.disabled = false; sk.innerText = "SKIP_SEGMENT";
 }
 
-async function sendAnswer(skipped) {
-    if (skip.disabled || (!skipped && submit.disabled)) return;
-    const input = document.getElementById('ansInput');
-    const answer = skipped ? 'SKIPPED' : input.value.trim();
-    if (!answer) {
-        triggerAlert('Please answer or skip.');
-        return;
-    }
+// Serialize autosaves so a delayed response cannot overwrite a newer revision.
+function flushDraft() {
+    clearTimeout(debounce);
+    const item = questions[curr];
+    const text = input.value;
+    saving = saving.catch(() => {}).then(async () => {
+        if (item.draft !== text) {
+            const data = await api(endpoint(item, 'draft'), { text, revision: item.revision }, 'PUT');
+            item.revision = data.revision;
+            item.draft = text;
+        }
+        if (!busy && input.value === text) show('Draft saved');
+    });
+    return saving;
+}
+
+input.addEventListener('input', () => {
+    if (busy) return;
+    pending = null;
+    show('Saving draft…');
+    clearTimeout(debounce);
+    debounce = setTimeout(() => flushDraft().catch(err => show('Draft not saved. ' + err.message, true)), 600);
+});
+
+async function sendAnswer(action) {
+    if (busy || (action === 'answer' && submit.disabled)) return;
+    if (action === 'answer' && !input.value.trim()) return show('Type an answer or select Skip.');
     if (micOn) toggleMic();
     const item = questions[curr];
-    input.readOnly = submit.disabled = skip.disabled = mic.disabled = true;
+    lock(true);
+    show('Saving response…');
     try {
-        await api('evaluate-answer', {
-            question: item.question,
-            userAnswer: answer,
-            expectedAnswer: item.answer
-        });
+        // Keep the exact payload and request ID until the server acknowledges it.
+        if (!pending || pending.action !== action) {
+            await flushDraft();
+            pending = { requestId: crypto.randomUUID(), action, revision: item.revision };
+            if (action === 'answer') pending.answer = input.value;
+        }
+        await api(endpoint(item, 'submission'), pending, 'PUT');
     } catch (err) {
-        triggerAlert(err.message);
+        lock(false);
+        show('Save not confirmed. ' + err.message, true);
         return;
-    } finally {
-        input.readOnly = submit.disabled = skip.disabled = false;
-        mic.disabled = !recognition || !audioCtx;
     }
+    pending = null;
     curr++;
     render();
 }
 
+submit.addEventListener('click', () => sendAnswer('answer'));
+skip.addEventListener('click', () => sendAnswer('skip'));
+mic.addEventListener('click', toggleMic);
+retry.addEventListener('click', () => {
+    if (!questions[curr]) return loadQuestions();
+    if (pending) return sendAnswer(pending.action);
+    return flushDraft().catch(err => show('Draft not saved. ' + err.message, true));
+});
+document.getElementById('pause').addEventListener('click', async event => {
+    event.preventDefault();
+    if (!questions[curr]) return location.assign('/history.html');
+    if (busy) return;
+    if (micOn) toggleMic();
+    lock(true);
+    try {
+        await flushDraft();
+        location.assign('/history.html');
+    } catch (err) {
+        lock(false);
+        show('Draft not saved. ' + err.message, true);
+    }
+});
+window.addEventListener('beforeunload', event => {
+    const q = questions[curr];
+    if (q && input.value !== q.draft) {
+        event.preventDefault();
+        event.returnValue = true;
+    }
+});
+
 function finish() {
-    sessionStorage.removeItem('active_questions');
-    sessionStorage.removeItem('active_index');
-    window.location.href = "result.html";
+    location.replace('/result.html?id=' + id);
 }
 
 function triggerAlert(msg) {
@@ -159,12 +216,10 @@ async function initMedia() {
     } catch (e) { console.error(e) }
 }
 
-function loadSkills() {
-    let s = ["General"];
-    try { const raw = sessionStorage.getItem('candidate_skills'); if (raw) s = JSON.parse(raw); } catch (e) { }
+function loadSkills(skills) {
     const container = document.getElementById('skillContainer');
     container.replaceChildren();
-    for (const skill of s) {
+    for (const skill of skills) {
         const tag = document.createElement('div');
         tag.className = 'tag';
         tag.textContent = skill;
@@ -191,8 +246,9 @@ if ('webkitSpeechRecognition' in window) {
     recognition = new webkitSpeechRecognition();
     recognition.continuous = true; recognition.interimResults = true;
     recognition.onresult = (e) => {
+        if (!micOn || busy) return;
         let s = ""; for (let i = e.resultIndex; i < e.results.length; ++i) if (e.results[i].isFinal) s += e.results[i][0].transcript + " ";
-        const el = document.getElementById('ansInput'); el.value += s; el.scrollTop = el.scrollHeight;
+        const el = document.getElementById('ansInput'); el.value = (el.value + s).slice(0, 10000); el.dispatchEvent(new Event('input')); el.scrollTop = el.scrollHeight;
     }
 }
 
@@ -232,7 +288,7 @@ function initMatrix() {
 }
 
 initMatrix();
-loadQuestions();
-initMedia().then(() => {
-    mic.disabled = skip.disabled || !recognition || !audioCtx;
-});
+await loadQuestions();
+if (questions[curr]) {
+    initMedia().then(() => { mic.disabled = busy || !recognition || !audioCtx; });
+}

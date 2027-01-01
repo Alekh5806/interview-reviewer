@@ -23,6 +23,8 @@ def settings(overrides):
         "OIDC_CLIENT_ID": os.getenv("OIDC_CLIENT_ID"),
         "OIDC_CLIENT_SECRET": os.getenv("OIDC_CLIENT_SECRET"),
         "PUBLIC_ORIGIN": os.getenv("PUBLIC_ORIGIN", ""),
+        "DATABASE_URL": None,
+        "RETENTION_DAYS": 90 if overrides.get("TESTING") else int(os.getenv("RETENTION_DAYS", "90")),
         "STATE_DIR": PROJECT_ROOT / "instance",
         "ROSTER": BACKEND_DIR / "Users.xlsx",
         "SESSION_COOKIE_HTTPONLY": True,
@@ -33,6 +35,13 @@ def settings(overrides):
         "MAX_FORM_MEMORY_SIZE": 128 * 1024,
     }
     config.update(overrides)
+    if not config.get("TESTING") and "DATABASE_URL" not in overrides:
+        name = "LOCAL_DATABASE_URL" if config["AUTH_MODE"] == "local" else "DATABASE_URL"
+        config["DATABASE_URL"] = os.getenv(name)
+    if config["DATABASE_URL"] and not config["DATABASE_URL"].startswith(("postgresql://", "postgres://")):
+        raise RuntimeError("DATABASE_URL must be a PostgreSQL connection URL.")
+    if not 1 <= config["RETENTION_DAYS"] <= 3650:
+        raise RuntimeError("RETENTION_DAYS must be between 1 and 3650.")
     if config["AUTH_MODE"] == "local":
         config.update(
             SECRET_KEY=secrets.token_hex(32),
@@ -41,6 +50,8 @@ def settings(overrides):
             SESSION_COOKIE_SECURE=False,
         )
     elif config["AUTH_MODE"] == "oidc":
+        if not config["DATABASE_URL"] and not overrides.get("TESTING"):
+            raise RuntimeError("Hosted mode requires a dedicated PostgreSQL DATABASE_URL.")
         if (len(config["SECRET_KEY"] or "") < 32 or
                 not config["OIDC_CLIENT_ID"] or not config["OIDC_CLIENT_SECRET"]):
             raise RuntimeError("Set OIDC client credentials and a random SESSION_SECRET (32+ characters).")

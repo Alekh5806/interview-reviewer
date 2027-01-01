@@ -12,10 +12,10 @@ function leave() {
     location.replace('/login.html');
 }
 
-export async function api(path, payload) {
+export async function api(path, payload, method = 'POST') {
     const options = { credentials: 'same-origin', cache: 'no-store', headers: {} };
     if (payload !== undefined) {
-        options.method = 'POST';
+        options.method = method;
         options.headers['X-CSRF-Token'] = csrfToken;
         if (payload instanceof FormData) {
             options.body = payload;
@@ -24,7 +24,15 @@ export async function api(path, payload) {
             options.body = JSON.stringify(payload);
         }
     }
-    const response = await fetch('/api/' + path, options);
+    const controller = new AbortController();
+    const timeout = path.endsWith('/start') || path === 'parse-resume' ? 50000 : 15000;
+    const timer = setTimeout(() => controller.abort(), timeout);
+    let response;
+    try {
+        response = await fetch('/api/' + path, { ...options, signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
     if (response.status === 401 && path !== 'login') leave();
     if (!response.headers.get('Content-Type')?.includes('application/json')) {
         throw new Error('Unexpected server response. Please retry.');
@@ -35,6 +43,15 @@ export async function api(path, payload) {
         throw new Error(result.message || 'Request failed. Please retry.');
     }
     return result.data;
+}
+
+export function attemptId() {
+    const id = new URLSearchParams(location.search).get('id');
+    if (!/^[a-f0-9]{32}$/.test(id || '')) {
+        location.replace('/history.html');
+        throw new Error('Choose an interview from history.');
+    }
+    return id;
 }
 
 export async function startPage(login = false) {
