@@ -7,60 +7,60 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@500;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --primary: #6366f1; 
+            --primary: #6366f1;
             --primary-glow: rgba(99, 102, 241, 0.4);
-            --bg: #020617; 
-            --card: rgba(15, 23, 42, 0.8); 
+            --bg: #020617;
+            --card: rgba(15, 23, 42, 0.8);
             --text: #f8fafc;
-            --text-dim: #94a3b8; 
+            --text-dim: #94a3b8;
             --border: rgba(255, 255, 255, 0.08);
-            --success: #10b981; 
+            --success: #10b981;
             --accent: #818cf8;
         }
 
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
-        
-        body { 
-            background: var(--bg); 
-            color: var(--text); 
-            min-height: 100vh; 
-            display: flex; 
-            align-items: center; 
-            justify-content: center; 
-            padding: 20px; 
-            overflow: hidden; 
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            overflow: hidden;
         }
 
         /* --- MATRIX BACKGROUND --- */
-        #bgCanvas { 
-            position: fixed; 
-            top: 0; 
-            left: 0; 
-            width: 100%; 
-            height: 100%; 
-            z-index: -1; 
-            opacity: 0.2; 
+        #bgCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            opacity: 0.2;
         }
 
-        .setup-container { 
-            width: 100%; 
-            max-width: 650px; 
-            animation: slideUp 0.8s cubic-bezier(0.16, 1, 0.3, 1); 
+        .setup-container {
+            width: 100%;
+            max-width: 650px;
+            animation: slideUp 0.8s cubic-bezier(0.16, 1, 0.3, 1);
             position: relative;
             z-index: 10;
         }
 
-        @keyframes slideUp { 
-            from { opacity: 0; transform: translateY(30px); } 
-            to { opacity: 1; transform: translateY(0); } 
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
         }
 
-        .card { 
-            background: var(--card); 
-            border: 1px solid var(--border); 
-            border-radius: 32px; 
-            padding: 3rem; 
-            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); 
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 32px;
+            padding: 3rem;
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
             backdrop-filter: blur(15px);
         }
 
@@ -70,58 +70,58 @@
 
         /* --- UPLOAD ZONE --- */
         .upload-wrapper { margin-bottom: 2.5rem; }
-        .label-tag { 
-            font-family: 'Fira Code'; 
-            font-size: 0.7rem; 
-            font-weight: 700; 
-            color: var(--accent); 
-            text-transform: uppercase; 
-            letter-spacing: 2px; 
-            margin-bottom: 12px; 
-            display: block; 
-        }
-        
-        .upload-area {
-            border: 2px dashed var(--border); 
-            border-radius: 20px; 
-            padding: 2.5rem;
-            text-align: center; 
-            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); 
-            cursor: pointer;
-            background: rgba(255,255,255,0.02); 
-            position: relative; 
-            overflow: hidden;
-        }
-        
-        .upload-area:hover { 
-            border-color: var(--primary); 
-            background: rgba(99, 102, 241, 0.05); 
-            transform: scale(1.01); 
+        .label-tag {
+            font-family: 'Fira Code';
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 12px;
+            display: block;
         }
 
-        .icon-box { 
-            width: 60px; height: 60px; 
-            background: rgba(99, 102, 241, 0.1); 
-            border-radius: 50%; 
-            display: flex; align-items: center; justify-content: center; 
-            margin: 0 auto 1.5rem; 
-            color: var(--primary); 
+        .upload-area {
+            border: 2px dashed var(--border);
+            border-radius: 20px;
+            padding: 2.5rem;
+            text-align: center;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            background: rgba(255,255,255,0.02);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .upload-area:hover {
+            border-color: var(--primary);
+            background: rgba(99, 102, 241, 0.05);
+            transform: scale(1.01);
+        }
+
+        .icon-box {
+            width: 60px; height: 60px;
+            background: rgba(99, 102, 241, 0.1);
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            margin: 0 auto 1.5rem;
+            color: var(--primary);
             transition: 0.3s;
         }
 
-        .upload-area:hover .icon-box { 
-            transform: translateY(-5px); 
-            background: var(--primary); 
-            color: white; 
+        .upload-area:hover .icon-box {
+            transform: translateY(-5px);
+            background: var(--primary);
+            color: white;
         }
 
-        #fileStatus { 
-            display: none; 
-            font-size: 0.85rem; 
-            font-weight: 700; 
-            color: var(--success); 
-            margin-top: 1rem; 
-            font-family: 'Fira Code'; 
+        #fileStatus {
+            display: none;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--success);
+            margin-top: 1rem;
+            font-family: 'Fira Code';
         }
 
 
@@ -140,28 +140,28 @@
 
 
         /* --- PERSONA CARDS --- */
-        .persona-grid { 
-            display: grid; 
-            grid-template-columns: 1fr 1fr; 
-            gap: 1.2rem; 
-            margin-bottom: 2.5rem; 
+        .persona-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.2rem;
+            margin-bottom: 2.5rem;
         }
 
         .persona-card {
-            background: rgba(255,255,255,0.03); 
-            border: 1px solid var(--border); 
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border);
             padding: 1.5rem;
-            border-radius: 20px; 
-            cursor: pointer; 
-            transition: 0.3s; 
+            border-radius: 20px;
+            cursor: pointer;
+            transition: 0.3s;
             position: relative;
         }
 
         .persona-card:hover { border-color: var(--primary); transform: translateY(-3px); }
-        .persona-card.selected { 
-            border-color: var(--primary); 
-            background: rgba(99, 102, 241, 0.08); 
-            box-shadow: 0 0 20px var(--primary-glow); 
+        .persona-card.selected {
+            border-color: var(--primary);
+            background: rgba(99, 102, 241, 0.08);
+            box-shadow: 0 0 20px var(--primary-glow);
         }
 
         .p-name { display: block; font-weight: 800; font-size: 1rem; margin-bottom: 6px; }
@@ -169,12 +169,12 @@
 
         /* --- BUTTONS --- */
         .btn-start {
-            width: 100%; padding: 1.2rem; 
-            background: var(--primary); 
+            width: 100%; padding: 1.2rem;
+            background: var(--primary);
             color: white;
-            border: none; border-radius: 18px; 
+            border: none; border-radius: 18px;
             font-weight: 800; font-size: 1.1rem;
-            cursor: pointer; transition: 0.4s; 
+            cursor: pointer; transition: 0.4s;
             opacity: 0.3; pointer-events: none;
             display: flex; align-items: center; justify-content: center; gap: 12px;
             box-shadow: 0 10px 20px rgba(0,0,0,0.2);
@@ -183,22 +183,28 @@
         .btn-start.ready { opacity: 1; pointer-events: auto; }
         .btn-start:hover { transform: translateY(-2px); box-shadow: 0 15px 35px var(--primary-glow); filter: brightness(1.1); }
 
-        .loading-ring { 
-            width: 20px; height: 20px; border: 3px solid rgba(255,255,255,0.3); 
-            border-top-color: #fff; border-radius: 50%; display: none; 
-            animation: spin 0.8s linear infinite; 
+        .loading-ring {
+            width: 20px; height: 20px; border: 3px solid rgba(255,255,255,0.3);
+            border-top-color: #fff; border-radius: 50%; display: none;
+            animation: spin 0.8s linear infinite;
         }
 
         @keyframes spin { to { transform: rotate(360deg); } }
 
-        .checkbox-container { 
-            display: flex; align-items: center; 
-            gap: 12px; margin-bottom: 2rem; cursor: pointer; 
+        .checkbox-container {
+            display: flex; align-items: center;
+            gap: 12px; margin-bottom: 2rem; cursor: pointer;
         }
 
         .checkbox-container input { width: 20px; height: 20px; accent-color: var(--primary); cursor: pointer; }
         .checkbox-label { font-size: 0.85rem; color: var(--text-dim); font-weight: 500; }
 
+
+        .sign-out {
+            position: fixed; right: 12px; top: 8px; z-index: 1100;
+            padding: 6px 12px; color: white; background: #1e293b;
+            border: 1px solid #94a3b8; border-radius: 8px; cursor: pointer;
+        }
     </style>
 </head>
 <body>
@@ -215,7 +221,7 @@
             <form id="aiSetupForm">
                 <div class="upload-wrapper">
                     <span class="label-tag">Step 01: Data Ingestion</span>
-                    <div class="upload-area" id="dropZone" onclick="document.getElementById('fileInput').click()">
+                    <div class="upload-area" id="dropZone">
                         <div class="icon-box">
                             <svg width="28" height="28" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
                         </div>
@@ -234,11 +240,11 @@
                 <div class="persona-wrapper">
                     <span class="label-tag">Step 02: Neural Persona</span>
                     <div class="persona-grid">
-                        <div class="persona-card selected" id="formalCard" onclick="updatePersona('Formal', this)">
+                        <div class="persona-card selected" id="formalCard">
                             <span class="p-name">Formal / Pro</span>
                             <span class="p-desc">Deep technical drilling. Strict corporate tone.</span>
                         </div>
-                        <div class="persona-card" id="friendlyCard" onclick="updatePersona('Friendly', this)">
+                        <div class="persona-card" id="friendlyCard">
                             <span class="p-name">Friendly / Coach</span>
                             <span class="p-desc">Encouraging dialogue. Focused on thought process.</span>
                         </div>
@@ -246,11 +252,11 @@
                 </div>
 
                 <label class="checkbox-container">
-                    <input type="checkbox" id="consent" onchange="checkForm()">
-                    <span class="checkbox-label">Authorize neural parsing for question generation.</span>
+                    <input type="checkbox" id="consent">
+                    <span class="checkbox-label">I agree to resume processing, including sending extracted text to Gemini when configured.</span>
                 </label>
 
-                <button type="button" id="submitBtn" class="btn-start" onclick="beginAIProcess()" disabled>
+                <button type="button" id="submitBtn" class="btn-start" disabled>
                     <span id="btnLabel">INITIALIZE SESSION</span>
                     <div class="loading-ring" id="btnLoader"></div>
                 </button>
@@ -258,339 +264,6 @@
         </div>
     </div>
 
-    <script>
-        const config = {
-            hasFile: false,
-            selectedFile: null,
-            persona: 'Formal',
-            serverUrl: 'http://127.0.0.1:5000' 
-        };
-
-        const fileInput = document.getElementById('fileInput');
-        const dropZone = document.getElementById('dropZone');
-        const status = document.getElementById('fileStatus');
-        const promptText = document.getElementById('promptText');
-
-        const uploadError = document.getElementById('uploadError');
-
-        const MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024;
-
-        const ALLOWED_EXTENSIONS = [
-            "pdf",
-            "docx"
-        ];
-
-
-        // --- File Handling ---
-        fileInput.addEventListener('change', (e) => handleUpload(e.target.files[0]));
-        
-        // ==========================================
-        // RESUME UPLOAD HANDLING
-        // ==========================================
-
-        function showUploadError(message) {
-            uploadError.textContent = message;
-            uploadError.style.display = 'block';
-        }
-
-        function clearUploadError() {
-            uploadError.textContent = '';
-            uploadError.style.display = 'none';
-        }
-
-        function handleUpload(file) {
-
-            if (!file) return;
-
-            clearUploadError();
-
-            // Check file extension
-            const extension = file.name
-                .split('.')
-                .pop()
-                .toLowerCase();
-
-            if (!ALLOWED_EXTENSIONS.includes(extension)) {
-
-                config.hasFile = false;
-                config.selectedFile = null;
-
-                fileInput.value = '';
-
-                promptText.style.display = 'block';
-                status.textContent = '';
-                status.style.display = 'none';
-
-                dropZone.style.borderColor = '';
-
-                showUploadError(
-                    "Only PDF and DOCX resume files are supported."
-                );
-
-                checkForm();
-                return;
-            }
-
-            // Check empty file
-            if (file.size === 0) {
-
-                config.hasFile = false;
-                config.selectedFile = null;
-
-                fileInput.value = '';
-
-                showUploadError(
-                    "The selected resume file is empty."
-                );
-
-                checkForm();
-                return;
-            }
-
-            // Check maximum file size
-            if (file.size > MAX_RESUME_SIZE_BYTES) {
-
-                config.hasFile = false;
-                config.selectedFile = null;
-
-                fileInput.value = '';
-
-                promptText.style.display = 'block';
-                status.textContent = '';
-                status.style.display = 'none';
-
-                dropZone.style.borderColor = '';
-
-                showUploadError(
-                    "Resume file must not exceed 5 MB."
-                );
-
-                checkForm();
-                return;
-            }
-
-            // Save valid uploaded file
-            config.hasFile = true;
-            config.selectedFile = file;
-
-            promptText.style.display = 'none';
-
-            // Use textContent instead of innerHTML
-            status.textContent =
-                `✓ ${file.name.toUpperCase()} LOADED`;
-
-            status.style.display = 'block';
-
-            dropZone.style.borderColor = 'var(--success)';
-
-            checkForm();
-        }
-
-        // --- Persona Handling ---
-        function updatePersona(type, el) {
-            document.querySelectorAll('.persona-card').forEach(c => c.classList.remove('selected'));
-            el.classList.add('selected');
-            config.persona = type;
-            sessionStorage.setItem('session_persona', type);
-        }
-
-        // ==========================================
-        // FORM VALIDATION
-        // ==========================================
-
-        function checkForm() {
-
-            const consent =
-                document.getElementById('consent').checked;
-
-            const btn =
-                document.getElementById('submitBtn');
-
-            const canStart =
-                config.hasFile && consent;
-
-            if (canStart) {
-
-                btn.classList.add('ready');
-
-            } else {
-
-                btn.classList.remove('ready');
-
-            }
-
-            btn.disabled = !canStart;
-        }
-
-
-        // ==========================================
-        // BACKEND RESUME ANALYSIS
-        // ==========================================
-
-        async function beginAIProcess() {
-
-            const label = document.getElementById('btnLabel');
-            const loader = document.getElementById('btnLoader');
-            const btn = document.getElementById('submitBtn');
-
-            const consent = document.getElementById('consent').checked;
-
-            // Validate selected file
-            if (!config.selectedFile || !config.hasFile) {
-
-                showUploadError("Please upload a valid resume.");
-
-                return;
-            }
-
-            // Validate consent
-            if (!consent) {
-
-                showUploadError("Please provide consent before continuing.");
-
-                return;
-            }
-
-            clearUploadError();
-
-            // Show loading state
-            label.textContent = "PARSING DATA...";
-
-            loader.style.display = 'block';
-
-            btn.disabled = true;
-
-            // Prepare multipart request
-            const formData = new FormData();
-
-            formData.append('resume', config.selectedFile);
-
-            try {
-
-                // Send resume to Flask backend
-                const response = await fetch(
-                    `${config.serverUrl}/api/parse-resume`,
-                    {
-                        method: 'POST',
-                        body: formData
-                    }
-                );
-
-                // Parse JSON response safely
-                let result;
-
-                try {
-
-                    result = await response.json();
-
-                } catch (parseError) {
-
-                    throw new Error(
-                        "The server returned an invalid response. Please try again."
-                    );
-
-                }
-
-                // Check HTTP response and API success
-                if (!response.ok || result.success !== true) {
-
-                    throw new Error(
-                        result.message || "Resume analysis failed."
-                    );
-
-                }
-
-                // Read skills from standardized response
-                const skills = result.data?.skills;
-
-                if (!Array.isArray(skills)) {
-
-                    throw new Error(
-                        "The server returned an invalid skills list."
-                    );
-
-                }
-
-                // Remove empty or invalid skill values
-                const validSkills = skills
-                    .filter(skill =>
-                        typeof skill === 'string' && skill.trim()
-                    )
-                    .map(skill => skill.trim());
-
-                if (validSkills.length === 0) {
-
-                    throw new Error(
-                        "No technical skills were identified in your resume."
-                    );
-
-                }
-
-                // Store genuine extracted skills
-                sessionStorage.setItem(
-                    'candidate_skills',
-                    JSON.stringify(validSkills)
-                );
-
-                sessionStorage.setItem(
-                    'session_persona',
-                    config.persona
-                );
-
-                // Display successful processing
-                label.textContent = "CALIBRATION COMPLETE";
-
-                loader.style.display = 'none';
-
-                // Navigate only after successful analysis
-                setTimeout(() => {
-
-                    window.location.href = "instruction.html";
-
-                }, 800);
-
-            } catch (err) {
-
-                console.error("Resume analysis failed:", err);
-
-                // Display actual error
-                showUploadError(
-                    err.message || "Unable to process resume. Please try again."
-                );
-
-                // Restore button for retry
-                label.textContent = "RETRY ANALYSIS";
-
-                loader.style.display = 'none';
-
-                btn.disabled = false;
-
-                checkForm();
-
-            }
-
-        }
-
-
-        // --- Matrix Background Script ---
-        function initMatrix() {
-            const c = document.getElementById('bgCanvas'), ctx = c.getContext('2d');
-            c.width = window.innerWidth; c.height = window.innerHeight;
-            const drops = Array(Math.floor(c.width/16)).fill(1);
-            setInterval(() => {
-                ctx.fillStyle = "rgba(2, 6, 23, 0.15)"; 
-                ctx.fillRect(0,0,c.width,c.height);
-                ctx.fillStyle = "#1e293b"; 
-                ctx.font = "15px monospace";
-                drops.forEach((y, i) => {
-                    ctx.fillText(Math.random() > 0.5 ? "0" : "1", i*16, y*16);
-                    if(y*16 > c.height && Math.random() > 0.98) drops[i] = 0;
-                    drops[i]++;
-                });
-            }, 40);
-        }
-        initMatrix();
-
-    </script>
+    <script type="module" src="/selection.js"></script>
 </body>
 </html>

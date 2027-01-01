@@ -6,14 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Neural Protocols | MockPrep Pro</title>
 
-    <script>
-        // --- AUTH GUARD ---
-        (function () {
-            if (sessionStorage.getItem('isLoggedIn') !== 'true') {
-                window.location.href = 'login.html';
-            }
-        })();
-    </script>
 
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@500;700&display=swap"
@@ -299,6 +291,12 @@
                 width: 100%;
             }
         }
+
+        .sign-out {
+            position: fixed; right: 12px; top: 8px; z-index: 1100;
+            padding: 6px 12px; color: white; background: #1e293b;
+            border: 1px solid #94a3b8; border-radius: 8px; cursor: pointer;
+        }
     </style>
 </head>
 
@@ -326,7 +324,7 @@
             <div class="card">
                 <span class="icon-box">🧠</span>
                 <h3>Neural Sync</h3>
-                <p>AI avatars will dictate questions with real-time lip-sync technology.</p>
+                <p>Your browser can read questions aloud.</p>
             </div>
             <div class="card">
                 <span class="icon-box">🎙️</span>
@@ -335,8 +333,8 @@
             </div>
             <div class="card">
                 <span class="icon-box">📊</span>
-                <h3>Live Scoring</h3>
-                <p>Responses are evaluated based on technical keywords and correctness.</p>
+                <h3>Answer review</h3>
+                <p>Review your saved answers after the session. Grading is currently unavailable.</p>
             </div>
         </section>
 
@@ -352,58 +350,11 @@
 
         <footer class="actions">
             <a href="selection.html" class="btn-back">RECONFIGURE_SESSION</a>
-            <button class="btn-begin" onclick="start()">Begin Simulation</button>
+            <button class="btn-begin">Begin Simulation</button>
         </footer>
     </main>
 
-    <script>
-        // --- TYPEWRITER ENGINE ---
-        const phrases = [
-            "Review session directives.",
-            "Initialize audio-visual hardware.",
-            "Prepare for high-pressure simulation.",
-            "Neural interface ready for input."
-        ];
-        let pIdx = 0, cIdx = 0, isDel = false;
-        const twEl = document.getElementById('typewriter');
-
-        function type() {
-            const curr = phrases[pIdx];
-            twEl.innerText = isDel ? curr.substring(0, cIdx--) : curr.substring(0, cIdx++);
-            let speed = isDel ? 40 : 70;
-            if (!isDel && cIdx === curr.length + 1) { speed = 2000; isDel = true; }
-            else if (isDel && cIdx === 0) { isDel = false; pIdx = (pIdx + 1) % phrases.length; speed = 500; }
-            setTimeout(type, speed);
-        }
-
-        function start() {
-            window.location.href = 'interview.html';
-        }
-
-        // --- MATRIX ENGINE ---
-        const canvas = document.getElementById('codeCanvas');
-        const ctx = canvas.getContext('2d');
-        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
-        window.addEventListener('resize', resize);
-        resize();
-
-        const chars = "01".split("");
-        const drops = Array(Math.floor(canvas.width / 16)).fill(1);
-
-        function draw() {
-            ctx.fillStyle = "rgba(7, 11, 20, 0.15)";
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.fillStyle = "#334155";
-            ctx.font = "16px 'Fira Code'";
-            for (let i = 0; i < drops.length; i++) {
-                ctx.fillText(chars[Math.floor(Math.random() * chars.length)], i * 16, drops[i] * 16);
-                if (drops[i] * 16 > canvas.height && Math.random() > 0.985) drops[i] = 0;
-                drops[i]++;
-            }
-        }
-        setInterval(draw, 33);
-        type();
-    </script>
+    <script type="module" src="/instruction.js"></script>
 </body>
 
 </html>

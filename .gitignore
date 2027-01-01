@@ -151,3 +151,6 @@ venv/
 # Local resume samples may contain personal details and document metadata.
 /sample_resume.docx
 /sample_resume.pdf
+
+# Private identity, session and runtime records
+/instance/

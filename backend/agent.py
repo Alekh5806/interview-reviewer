@@ -42,6 +42,8 @@ class InterviewAgent:
         Specialized TTS and audio models are never used.
         """
 
+        if not self.api_key:
+            return None
         if self.working_model:
             return self.working_model
 
@@ -52,7 +54,7 @@ class InterviewAgent:
         try:
             response = requests.get(
                 url,
-                params={"key": self.api_key},
+                headers={"x-goog-api-key": self.api_key},
                 timeout=10
             )
 
@@ -129,11 +131,11 @@ class InterviewAgent:
         
         # 2. If detection failed, return None immediately (Trigger Fallback)
         if not model_name:
-            print("⚠️ AGENT: No model found. Skipping to fallback.")
+
             return None
 
-        url = f"{self.base_url}/models/{model_name}:generateContent?key={self.api_key}"
-        headers = {'Content-Type': 'application/json'}
+        url = f"{self.base_url}/models/{model_name}:generateContent"
+        headers = {"x-goog-api-key": self.api_key}
         
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
@@ -149,7 +151,7 @@ class InterviewAgent:
             if response.status_code == 200:
                 return response.json()['candidates'][0]['content']['parts'][0]['text']
             elif response.status_code == 429:
-                print("⏳ AGENT: Rate Limit (429). Using Fallback.")
+
                 return None
             else:
                 print(f"AGENT: Generation failed with HTTP {response.status_code}.")
@@ -161,7 +163,6 @@ class InterviewAgent:
 
     def generate_interview(self, skills, persona="Formal"):
         target_skills = skills if (skills and len(skills) > 0) else ["Technical Logic"]
-        print(f"🤖 AGENT: Generating questions for {target_skills}...")
 
         prompt = f"""
         Act as a {persona} Interviewer.
@@ -184,11 +185,11 @@ class InterviewAgent:
                 data = json.loads(clean_text)
                 if isinstance(data, list) and len(data) >= 5: return data
                 if isinstance(data, dict) and 'questions' in data: return data['questions']
-            except: 
+            except (ValueError, TypeError):
                 pass
         
         # If ANYTHING went wrong (404, 429, bad JSON), return Fallback
-        print("⚠️ AGENT: Using Fallback Questions (Safe Mode).")
+
         return self.fallback_questions
 
 
@@ -282,7 +283,6 @@ class InterviewAgent:
 
         final_skills = final_skills[:10]
 
-        print(f"RESUME AGENT: Extracted skills -> {final_skills}")
 
         return {
             "skills": final_skills,

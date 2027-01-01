@@ -6,14 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Neural Audit | Final Report</title>
 
-    <script>
-        if (sessionStorage.getItem('isLoggedIn') !== 'true') window.location.href = 'login.html';
-    </script>
 
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&family=Fira+Code:wght@500;700&display=swap"
         rel="stylesheet">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
     <style>
         :root {
@@ -253,26 +249,23 @@
             text-shadow: 0 0 10px var(--primary);
         }
 
-        /* PDF GENERATION TWEAKS */
-        .pdf-export-mode {
-            width: 1000px !important;
-            /* Force fixed width for A4 consistency */
-            background-color: #020617 !important;
-            /* Force dark background */
-            color: #fff !important;
-        }
 
-        .pdf-export-mode .audit-card,
-        .pdf-export-mode .box {
-            background-color: #0f172a !important;
-            /* Ensure card backgrounds are visible */
-            border-color: #334155 !important;
+        .sign-out {
+            position: fixed; right: 12px; top: 8px; z-index: 1100;
+            padding: 6px 12px; color: white; background: #1e293b;
+            border: 1px solid #94a3b8; border-radius: 8px; cursor: pointer;
         }
-
-        .pdf-export-mode .box-label {
-            background-color: #0f172a !important;
-            /* Match card bg so label text is readable */
+        @media print {
+            .nav-dock, .sign-out, canvas { display: none !important; }
+            body, .container, .audit-card, .box, .box-label {
+                color: black !important; background: white !important;
+                box-shadow: none !important; backdrop-filter: none !important;
+            }
+            .container * { color: black !important; }
+            .compare-grid { display: block; }
+            .box { margin: 1rem 0; }
         }
+        .content, .question-text { overflow-wrap: anywhere; }
     </style>
 </head>
 
@@ -282,48 +275,12 @@
 
     <div class="container" id="reportContent">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-            <h1 style="font-size:1.5rem; font-weight:800; color:var(--text-main);">NEURAL AUDIT REPORT</h1>
-            <div style="font-family:'Fira Code'; font-size:0.8rem; color:var(--text-dim);" id="timestamp"></div>
+            <h1 style="font-size:1.5rem; font-weight:800; color:var(--text-main);">INTERVIEW REVIEW</h1>
+
         </div>
 
-        <div class="hero-section">
-            <div class="overall-card">
-                <div class="score-display" id="totalScore">0%</div>
-                <div class="audit-status" id="auditStatus">Analyzing...</div>
-                <p style="margin-top: 15px; font-size: 0.75rem; color: var(--text-dim);">Strict Audit Compliance</p>
-            </div>
-
-            <div class="metrics-grid">
-                <div class="metric-card">
-                    <div class="m-header"><span class="m-label">Posture</span><span class="m-pct" id="postPct">0%</span>
-                    </div>
-                    <div class="m-track">
-                        <div id="postBar" class="m-fill"></div>
-                    </div>
-                </div>
-                <div class="metric-card">
-                    <div class="m-header"><span class="m-label">Confidence</span><span class="m-pct"
-                            id="confPct">0%</span></div>
-                    <div class="m-track">
-                        <div id="confBar" class="m-fill"></div>
-                    </div>
-                </div>
-                <div class="metric-card">
-                    <div class="m-header"><span class="m-label">Logic</span><span class="m-pct" id="logicPct">0%</span>
-                    </div>
-                    <div class="m-track">
-                        <div id="logicBar" class="m-fill"></div>
-                    </div>
-                </div>
-                <div class="metric-card">
-                    <div class="m-header"><span class="m-label">Efficiency</span><span class="m-pct"
-                            id="speedPct">0%</span></div>
-                    <div class="m-track">
-                        <div id="speedBar" class="m-fill"></div>
-                    </div>
-                </div>
-            </div>
-        </div>
+        <p id="auditStatus" role="status">Loading saved responses...</p>
+        <p>Automated grading is unavailable. Reference answers are for practice only.</p>
 
         <h2 style="font-weight: 800; margin-bottom: 2rem; border-bottom:1px solid var(--border); padding-bottom:10px;">
             SESSION LOG</h2>
@@ -332,213 +289,11 @@
     </div>
 
     <nav class="nav-dock" id="navBar">
-        <button onclick="startNewSession()" class="dock-btn">New Session</button>
-        <button onclick="downloadPDF()" class="dock-btn">Download PDF Report</button>
+        <button class="dock-btn">New Session</button>
+        <button class="dock-btn">Print / Save PDF</button>
     </nav>
 
-    <script>
-        const USER_ID = sessionStorage.getItem('enrollment') || "GUEST";
-        document.getElementById('timestamp').innerText = "ID: " + USER_ID + " | " + new Date().toLocaleDateString();
-
-        const cleanText = (text) => {
-            if (!text) return "Data pending...";
-            let cleaned = text.replace(/Neural Reference not available for this segment/gi, "").trim();
-            return cleaned.length > 1 ? cleaned : "Analysis complete. No critical issues found.";
-        };
-
-        document.addEventListener('DOMContentLoaded', () => { fetchHistory(); initMatrix(); });
-
-        async function fetchHistory() {
-            const container = document.getElementById('auditLog');
-            container.innerHTML = '<p style="text-align:center; color:#94a3b8;">Connecting to Neural Core...</p>';
-
-            try {
-                // Fetch USER SPECIFIC history
-                const response = await fetch(`http://127.0.0.1:5000/api/history?userId=${USER_ID}`);
-                const data = await response.json();
-
-                if (!data || data.length === 0) {
-                    container.innerHTML = `<div style="text-align:center; padding:3rem; color:var(--text-dim);">No interview data found for ID: ${USER_ID}.</div>`;
-                    updateDashboard(0, 0, 0, 0);
-                    return;
-                }
-
-                container.innerHTML = '';
-                renderAudit(data);
-
-            } catch (error) {
-                console.error("Fetch error:", error);
-                container.innerHTML = `<p style="text-align:center; color:var(--danger);">Server Connection Failed.</p>`;
-            }
-        }
-
-        function renderAudit(results) {
-            const container = document.getElementById('auditLog');
-            let totalLogic = 0, totalPost = 0, totalConf = 0, totalTime = 0;
-
-            results.forEach((res, i) => {
-                // Check for Skipped
-                const isSkipped = (res.user_answer && res.user_answer.includes("SKIPPED")) || (res.answer && res.answer.includes("SKIPPED"));
-
-                // Score Logic
-                let logicScore = isSkipped ? 0 : 85;
-                if (!isSkipped) {
-                    const evalText = (res.evaluation || "").toLowerCase();
-                    if (evalText.includes("improve") || evalText.includes("vague")) logicScore = 60;
-                    if (evalText.includes("excellent")) logicScore = 95;
-                }
-
-                // Metrics
-                const posture = isSkipped ? 50 : 85; // Penalty for skipping
-                const confidence = isSkipped ? 0 : 80;
-                const timeTaken = 5;
-
-                totalLogic += logicScore; totalPost += posture; totalConf += confidence; totalTime += timeTaken;
-
-                // Content
-                const qText = cleanText(res.question);
-                const aText = isSkipped ? "SKIPPED" : cleanText(res.user_answer || res.userAnswer);
-                const fbText = isSkipped ? "Skipped Question (0 Points)." : cleanText(res.evaluation);
-                const correctText = cleanText(res.expected_answer || res.answer || "Standard Definition");
-
-                const card = document.createElement('div');
-                card.className = 'audit-card';
-
-                // Visual Indicator for Skipped
-                const accentColor = isSkipped ? 'var(--danger)' : 'var(--primary)';
-
-                card.innerHTML = `
-                <span class="audit-id" style="color:${accentColor}">SEQ_${String(i + 1).padStart(3, '0')} [${isSkipped ? 'SKIPPED' : 'LOGGED'}]</span>
-                <div class="question-text" style="border-color:${accentColor}">${qText}</div>
-                
-                <div class="compare-grid">
-                    <div class="box user" style="border-color:${accentColor}">
-                        <span class="box-label">Your Response</span>
-                        <div class="content" style="${isSkipped ? 'color:var(--danger); font-weight:bold;' : ''}">${aText}</div>
-                    </div>
-                    <div class="box neural" style="border-color: #3b82f6;">
-                        <span class="box-label" style="color:#60a5fa;">Expected Answer</span>
-                        <div class="content">${correctText}</div>
-                    </div>
-                </div>
-                <div class="box neural" style="margin-top: 20px; border-color: ${isSkipped ? 'var(--warning)' : 'var(--success)'};">
-                    <span class="box-label">Analysis</span>
-                    <div class="content">${fbText}</div>
-                </div>
-            `;
-                container.appendChild(card);
-            });
-
-            const count = results.length || 1;
-            updateDashboard(
-                Math.round(totalLogic / count),
-                Math.round(totalPost / count),
-                Math.round(totalConf / count),
-                90 // Mock speed for now
-            );
-        }
-
-        function updateDashboard(logic, post, conf, speed) {
-            const final = Math.round((logic * 0.4) + (post * 0.3) + (conf * 0.3));
-            const setBar = (id, val) => {
-                const el = document.getElementById(id);
-                if (el) {
-                    el.style.width = val + "%";
-                    el.style.background = val >= 70 ? 'var(--success)' : 'var(--danger)';
-                }
-            };
-
-            setBar('postBar', post); setBar('confBar', conf); setBar('logicBar', logic); setBar('speedBar', speed);
-            document.getElementById('postPct').innerText = post + "%";
-            document.getElementById('confPct').innerText = conf + "%";
-            document.getElementById('logicPct').innerText = logic + "%";
-            document.getElementById('speedPct').innerText = speed + "%";
-
-            let c = 0;
-            const timer = setInterval(() => {
-                if (c >= final) clearInterval(timer); else { c++; document.getElementById('totalScore').innerText = c + "%"; }
-            }, 15);
-
-            const status = document.getElementById('auditStatus');
-            if (status) {
-                if (final >= 85) { status.innerText = "Elite"; status.style.color = "var(--success)"; }
-                else if (final >= 60) { status.innerText = "Stable"; status.style.color = "var(--warning)"; }
-                else { status.innerText = "Critical"; status.style.color = "var(--danger)"; }
-            }
-        }
-
-        // --- NEW SESSION LOGIC ---
-        async function startNewSession() {
-            if (confirm("Start new session? This will clear current history.")) {
-                try {
-                    // Clear user data in backend
-                    await fetch('http://127.0.0.1:5000/api/clear-session', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ userId: USER_ID })
-                    });
-
-                    // Clear session storage
-                    sessionStorage.removeItem('active_questions');
-                    sessionStorage.removeItem('active_index');
-
-                    window.location.href = "selection.html";
-                } catch (e) {
-                    console.error("Clear failed", e);
-                    window.location.href = "selection.html"; // Redirect anyway
-                }
-            }
-        }
-
-        // --- PDF DOWNLOAD (PORTRAIT + DARK THEME) ---
-        function downloadPDF() {
-            const element = document.getElementById('reportContent');
-            const nav = document.getElementById('navBar');
-            const bg = document.getElementById('matrixBg');
-
-            // Prepare for Print
-            nav.style.display = 'none';
-            bg.style.display = 'none';
-
-            // Add class to force styles for PDF capture
-            document.body.classList.add('pdf-export-mode');
-
-            const opt = {
-                margin: [10, 10, 10, 10], // Top, Left, Bottom, Right
-                filename: `Neural_Report_${USER_ID}.pdf`,
-                image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: {
-                    scale: 2,
-                    useCORS: true,
-                    scrollY: 0,
-                    backgroundColor: '#020617' // Force dark background in image
-                },
-                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } // PORTRAIT MODE
-            };
-
-            html2pdf().set(opt).from(element).save().then(() => {
-                // Restore UI
-                document.body.classList.remove('pdf-export-mode');
-                nav.style.display = 'flex';
-                bg.style.display = 'block';
-            });
-        }
-
-        function initMatrix() {
-            const c = document.getElementById('matrixBg'), ctx = c.getContext('2d');
-            c.width = window.innerWidth; c.height = window.innerHeight;
-            const drops = Array(Math.floor(c.width / 18)).fill(1);
-            setInterval(() => {
-                ctx.fillStyle = "rgba(2, 6, 23, 0.15)"; ctx.fillRect(0, 0, c.width, c.height);
-                ctx.fillStyle = "#1e293b"; ctx.font = "16px monospace";
-                drops.forEach((y, i) => {
-                    ctx.fillText(Math.random() > 0.5 ? "0" : "1", i * 18, y * 16);
-                    if (y * 16 > c.height && Math.random() > 0.98) drops[i] = 0;
-                    drops[i]++;
-                });
-            }, 50);
-        }
-    </script>
+    <script type="module" src="/result.js"></script>
 </body>
 
 </html>

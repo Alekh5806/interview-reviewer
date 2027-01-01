@@ -1,5 +1,6 @@
 
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
 
 from pypdf import PdfReader
 from docx import Document
@@ -14,6 +15,12 @@ from ..config import (
 # CUSTOM RESUME PARSING ERROR
 # ==========================================
 
+MAX_PAGES = 15
+MAX_TEXT = 60_000
+MAX_ENTRIES = 500
+MAX_EXPANDED = 20 * 1024 * 1024
+
+
 class ResumeParsingError(Exception):
     """Raised when a resume cannot be processed."""
 
@@ -25,6 +32,35 @@ class ResumeParsingError(Exception):
 # ==========================================
 # PDF TEXT EXTRACTION
 # ==========================================
+
+class TextParts(list):
+    def __init__(self):
+        super().__init__()
+        self.size = 0
+
+    def append(self, value):
+        self.size += len(value) + 2
+        if self.size > MAX_TEXT:
+            raise ResumeParsingError("Resume text exceeds the extraction limit.", 413)
+        super().append(value)
+
+
+def validate_package(stream):
+    try:
+        with ZipFile(stream) as archive:
+            items = archive.infolist()
+            names = set(archive.namelist())
+            if len(items) > MAX_ENTRIES or sum(i.file_size for i in items) > MAX_EXPANDED:
+                raise ResumeParsingError("DOCX exceeds the expansion limit.", 413)
+            if (not {"[Content_Types].xml", "_rels/.rels", "word/document.xml"} <= names
+                    or len(names) != len(items) or any(i.flag_bits & 1 for i in items)
+                    or any(name.lower().endswith("vbaproject.bin") for name in names)):
+                raise ResumeParsingError("Unsupported DOCX package.")
+    except BadZipFile as exc:
+        raise ResumeParsingError("The DOCX file is damaged or could not be read.") from exc
+    finally:
+        stream.seek(0)
+
 
 def extract_pdf_text(file_stream):
     """
@@ -46,7 +82,9 @@ def extract_pdf_text(file_stream):
                 "Password-protected PDF files are not supported."
             )
 
-        extracted_pages = []
+        if len(reader.pages) > MAX_PAGES:
+            raise ResumeParsingError("PDF must contain at most 15 pages.", 413)
+        extracted_pages = TextParts()
 
         for page in reader.pages:
 
@@ -88,9 +126,10 @@ def extract_docx_text(file_stream):
     """
 
     try:
+        validate_package(file_stream)
         document = Document(file_stream)
 
-        extracted_parts = []
+        extracted_parts = TextParts()
 
         # Read paragraphs and tables once, in document order.
         for block in document.iter_inner_content():
@@ -140,6 +179,9 @@ def extract_docx_text(file_stream):
                     extracted_parts.append(text)
 
         return "\n\n".join(extracted_parts)
+
+    except ResumeParsingError:
+        raise
 
     except Exception as exc:
         raise ResumeParsingError(
