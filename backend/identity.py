@@ -175,7 +175,11 @@ def install_identity(app):
             date = datetime.strptime(dob, "%d%m%Y").date()
         except ValueError:
             raise ApiError(400, "invalid_dob", "Enter a valid date in DDMMYYYY format.") from None
-        if not matches(cfg["ROSTER"], enrollment, date):
+        try:
+            valid = matches(cfg["ROSTER"], enrollment, date)
+        except FileNotFoundError:
+            raise ApiError(503, "missing_roster", "Local setup required. Run python -m backend.roster.") from None
+        if not valid:
             raise ApiError(401, "invalid_credentials", "Invalid enrollment number or date of birth.")
         sign_in("local:" + enrollment, "local:" + enrollment)
         return reply(session_data(), "Login successful.")

@@ -15,6 +15,7 @@ from backend.app import create_app
 from backend.database import db, upgrade
 from resume_test_data import sample_stream
 from tests.postgres import isolated_postgres
+from tests.switchback import verify_continuity
 from tests.test_oidc import ISSUER, ORIGIN
 
 
@@ -119,7 +120,10 @@ assert 'Python' in extract_isolated(FileStorage(io.BytesIO(sys.stdin.buffer.read
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image")
+    parser.add_argument("--previous-image", help="Reopen and retry the saved interview on this previous image")
     args = parser.parse_args()
+    if args.previous_image and not args.image:
+        parser.error("--previous-image requires --image")
     with isolated_postgres(tls=True) as (url, root):
         cert = root / "ca.crt"
         shutil.copyfile(root / "data/server.crt", cert)
@@ -139,6 +143,8 @@ def main():
         )
         if args.image:
             check_image(args.image, env, cert)
+            if args.previous_image:
+                verify_continuity(env, cert, root, container, args.image, args.previous_image)
         else:
             # The Windows TLS library needs the OS environment to initialize.
             for key in ("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA"):
@@ -146,6 +152,7 @@ def main():
                     env[key] = os.environ[key]
             with patch.dict(os.environ, env, clear=True):
                 hosted()
+            verify_continuity(env, cert, root)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 """Hosted configuration and privacy checks without a real host or provider."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import tempfile
@@ -16,6 +17,7 @@ from backend.bundle import build
 from backend.config import settings
 from backend.database import db
 from backend.install_vision import ASSETS
+from backend.operations import reserve_call, snapshot
 from tests.test_phase1 import LocalApp
 
 
@@ -39,6 +41,7 @@ class HostedConfig(unittest.TestCase):
             self.assertEqual(cfg["TRUSTED_PROXY_HOPS"], 0)
             dotenv.assert_not_called()
             for key, value in (
+                ("GEMINI_API_KEY", "dummy"),
                 ("FLASK_DEBUG", "1"),
                 ("AUTH_MODE", "local"),
                 ("PUBLIC_ORIGIN", "http://other"),
@@ -83,6 +86,28 @@ class HostedConfig(unittest.TestCase):
 
 
 class Operations(LocalApp):
+    def test_shared_quota_is_atomic_and_resets_at_midnight(self):
+        self.app.config.update(APP_ENV="staging", GEMINI_DAILY_CALL_LIMIT=4)
+
+        def reserve(_):
+            with self.app.app_context():
+                return reserve_call({})
+
+        with patch("backend.operations.time.time", return_value=172799):
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                self.assertEqual(sum(pool.map(reserve, range(12))), 4)
+            with self.app.app_context():
+                self.assertEqual(snapshot()["gemini_daily"], {"limit": 4, "used": 4})
+        with patch("backend.operations.time.time", return_value=172800):
+            self.assertTrue(reserve(1))
+
+    def test_retries_stop_at_the_hosted_limit(self):
+        self.app.config.update(APP_ENV="staging", GEMINI_DAILY_CALL_LIMIT=1)
+        with self.app.app_context(), patch("backend.agent.requests.post", side_effect=requests.Timeout()) as send:
+            with self.assertRaisesRegex(ProviderError, "daily_limit"):
+                InterviewAgent("fixture").grade("test", "reference", ["criterion"], "answer")
+            self.assertEqual(send.call_count, 1)
+
     def test_readiness_is_independent_of_liveness_and_ai(self):
         self.assertEqual(self.client.get("/health/ready").status_code, 200)
         with patch("backend.operations.db", side_effect=OperationalError("private db address")):

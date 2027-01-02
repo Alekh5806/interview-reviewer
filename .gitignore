@@ -154,4 +154,11 @@ venv/
 
 # Private identity, session and runtime records
 /instance/
+/backend/Users.xlsx
+/backend/interview_history.json
+/backend/~$*.xlsx
+*.pgdump
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 .ruff_cache/

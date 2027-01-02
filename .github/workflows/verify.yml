@@ -49,7 +49,7 @@ jobs:
       - name: Check Python, question bank, contracts and client logic
         run: |
           ruff check backend tests deploy resume_test_data.py
-          ruff format --check backend/{bundle,operations,probe,wsgi}.py deploy/gunicorn.conf.py tests/{postgres,recovery,rehearsal,release,test_operations}.py
+          ruff format --check backend/{bundle,operations,probe,wsgi}.py deploy/gunicorn.conf.py tests/{image_policy,postgres,recovery,rehearsal,release,switchback,test_operations,test_repository}.py
           python -m unittest discover -s tests
           node --test tests/frontend.test.mjs
       - name: Exercise PostgreSQL, receipt replay, restricted roles and source rollback
@@ -57,11 +57,27 @@ jobs:
           python -m tests.postgres
           python -m tests.recovery
           python -m tests.rehearsal --users 25
-      - name: Build one local, non-root image and smoke-test it with verified TLS
+      - name: Build one non-root candidate and test it across a TLS rollback
         run: |
           docker build --tag "reviewer:$GITHUB_SHA" .
-          python -m tests.release --image "reviewer:$GITHUB_SHA"
+          previous=$(python -c 'from tests.switchback import BASELINE; print(BASELINE)')
+          mkdir "$RUNNER_TEMP/previous"
+          git archive "$previous" Dockerfile .dockerignore LICENSE requirements.txt requirements-hosted.txt \
+            deploy/gunicorn.conf.py 'backend/*.py' 'backend/migrations/*.sql' 'backend/questions/*.json' frontend \
+            | tar -x -C "$RUNNER_TEMP/previous"
+          docker build --tag "reviewer:previous" "$RUNNER_TEMP/previous"
+          python -m tests.release --image "reviewer:$GITHUB_SHA" --previous-image reviewer:previous
           docker image inspect "reviewer:$GITHUB_SHA" --format '{{.Id}}' | tee "$RUNNER_TEMP/image-id.txt"
+      - name: Check the final image for critical and fixable high findings
+        env:
+          GRYPE_CHECK_FOR_APP_UPDATE: "false"
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_amd64.tar.gz
+          echo 'eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe  grype_0.124.0_linux_amd64.tar.gz' | sha256sum -c -
+          tar -xzf grype_0.124.0_linux_amd64.tar.gz grype
+          ./grype "docker:reviewer:$GITHUB_SHA" -o json --file scan.json
+          python "$GITHUB_WORKSPACE/tests/image_policy.py" scan.json image-id.txt
       - name: Exercise the release frontend with synthetic inputs
         run: |
           python -m playwright install --with-deps chromium
@@ -72,14 +88,15 @@ jobs:
           docker cp "$container:/app/frontend" "$RUNNER_TEMP/frontend"
           docker rm "$container"
           python -m tests.browser chromium --release-dir "$RUNNER_TEMP/frontend" --ai --camera --axe "$RUNNER_TEMP/accessibility/node_modules/axe-core/axe.min.js"
-      - name: Retain the tested image on manual runs only
-        if: github.event_name == 'workflow_dispatch'
+      - name: Retain the tested image only on an opted-in run
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feature/staging-readiness' && vars.RETAIN_STAGING_IMAGE == 'true')
+        id: archive
         run: |
           docker save "reviewer:$GITHUB_SHA" | gzip > "$RUNNER_TEMP/reviewer.tar.gz"
           cd "$RUNNER_TEMP"
           sha256sum reviewer.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'workflow_dispatch'
+        if: steps.archive.outcome == 'success'
         with:
           name: reviewer-${{ github.sha }}
           retention-days: 7

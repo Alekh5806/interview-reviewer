@@ -54,13 +54,13 @@ def install_legacy(app):
     @click.option("--roster", type=click.Path(exists=True, path_type=Path))
     def audit(roster):
         """Print counts only. Legacy files remain isolated from application reads and writes."""
-        if roster or cfg["AUTH_MODE"] == "local":
+        if roster or (cfg["AUTH_MODE"] == "local" and cfg["ROSTER"].is_file()):
             count, valid = roster_rows(roster or cfg["ROSTER"])
             click.echo(f"Roster rows: {count}, eligible: {len(valid)}, quarantined: {count - len(valid)}")
         paths = list(cfg["STATE_DIR"].glob("*.json"))
-        tracked = BACKEND_DIR / "interview_history.json"
-        if tracked.exists():
-            paths.append(tracked)
+        history = BACKEND_DIR / "interview_history.json"
+        if history.exists():
+            paths.append(history)
         answers, invalid = audit_history(paths)
         click.echo(f"Legacy files: {len(paths)}, quarantined answers: {answers}, invalid groups: {invalid}")
         click.echo("No records written. Keep unverified originals outside the live database.")

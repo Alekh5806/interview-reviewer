@@ -36,6 +36,26 @@ def emit(event, **values):
         )
 
 
+def reserve_call(usage):
+    """Reserve one hosted Gemini attempt across processes, including retries and CLI workers."""
+    if not has_app_context() or current_app.config["APP_ENV"] == "development":
+        return True
+    limit = current_app.config["GEMINI_DAILY_CALL_LIMIT"]
+    if limit <= 0:
+        return False
+    day = int(time.time()) // 86400
+    with db().transaction() as conn:
+        row = conn.execute(
+            """INSERT INTO limits (bucket, key_hash, hits, expires) VALUES ('gemini_daily', ?, 1, ?)
+               ON CONFLICT(bucket, key_hash) DO UPDATE SET hits = limits.hits + 1
+               WHERE limits.hits < ? RETURNING hits""",
+            (str(day), (day + 1) * 86400, limit),
+        ).fetchone()
+    usage["daily_limit"] = limit
+    usage["daily_remaining"] = limit - row[0] if row else 0
+    return row is not None
+
+
 @contextmanager
 def provider_call(operation):
     """One logical request, including retries, even when running the grading CLI."""
@@ -53,6 +73,7 @@ def provider_call(operation):
                 "timeout",
                 "connection",
                 "quota",
+                "daily_limit",
                 "service_busy",
                 "blocked",
                 "access_denied",
@@ -100,6 +121,9 @@ def snapshot():
                AND question_source = 'gemini' AND updated_at >= ? AND expires_at > ?""",
             (now - 3600, now),
         ).fetchone()[0]
+        daily = conn.execute(
+            "SELECT hits FROM limits WHERE bucket = 'gemini_daily' AND key_hash = ?", (str(now // 86400),)
+        ).fetchone()
         backlog = conn.execute(
             """
             SELECT j.status, COUNT(*), MIN(a.submitted_at)
@@ -111,13 +135,18 @@ def snapshot():
             (now,),
         ).fetchall()
     jobs = {name: dict(count=count, oldest_seconds=max(0, now - oldest)) for name, count, oldest in backlog}
-    return dict(
+    summary = dict(
         attempts=attempts,
         sources=sources,
         grading=jobs,
         ai_completed_last_hour=ai_completed,
         unfinished=sum(attempts.get(state, 0) for state in ("setup", "active")),
     )
+    if current_app.config["APP_ENV"] != "development":
+        summary["gemini_daily"] = dict(
+            limit=current_app.config["GEMINI_DAILY_CALL_LIMIT"], used=daily[0] if daily else 0
+        )
+    return summary
 
 
 def install_operations(app):

@@ -173,7 +173,7 @@ class Grading(LocalApp):
     def test_resume_generation_categories_and_local_recovery(self):
         token = self.uploaded("Skills: Python, SQL")
         payload = {"resumeToken": token, "useAI": True}
-        for reason in ("quota", "timeout", "provider_rejected", "missing_language", "private@example.test"):
+        for reason in ("daily_limit", "quota", "timeout", "provider_rejected", "missing_language", "private@example.test"):
             with patch.object(self.agent, "_call_llm", side_effect=ProviderError(reason)) as call, \
                     self.assertLogs(self.app.logger, level="WARNING") as logs:
                 result = self.client.post("/api/attempts", json=payload, headers=self.headers)
@@ -312,6 +312,20 @@ class Grading(LocalApp):
         self.assertFalse(report["retryable"])
         self.assertIsNone(report["score"])
         self.assertEqual(report["answers"][0]["user_answer"], "faster reads, slower writes")
+
+    def test_daily_limit_keeps_grading_retries_available(self):
+        self.interview(True, skip_from=1)
+        with patch.object(self.agent, "grade", side_effect=ProviderError("daily_limit")):
+            for _ in range(3):
+                self.drain()
+                report = self.report()
+                self.assertEqual(report["answers"][0]["error"], "daily_limit")
+                self.assertTrue(report["retryable"])
+                self.assertIsNone(report["score"])
+                self.assertEqual(self.post(self.route + "/retry-grading", {})["queued"], 1)
+        with patch.object(self.agent, "grade", return_value=grade()):
+            self.drain()
+        self.assertEqual(self.report()["score"], 5)
 
     def test_lease_recovered_after_worker_exit(self):
         self.interview(True, skip_from=1)

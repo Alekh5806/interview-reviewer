@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 import psycopg
+from cryptography.fernet import Fernet
 from psycopg import sql
 
 from backend.config import PROJECT_ROOT
@@ -43,8 +44,11 @@ def restore(url, root):
     info = urlsplit(url)
     env = dict(os.environ, PGPASSWORD=info.password)
     args = ["-w", "-h", "127.0.0.1", "-p", str(info.port), "-U", info.username]
-    backup = root / "sample.dump"
-    subprocess.run(["pg_dump", *args, "-Fc", "-f", backup, "postgres"], env=env, check=True)
+    # Tiny synthetic fixture only. Plaintext travels over pipes, and the one-use
+    # key never goes on disk. Managed snapshots need independently held keys.
+    backup = root / "sample.dump.enc"
+    cipher = Fernet(Fernet.generate_key())
+    backup.write_bytes(cipher.encrypt(subprocess.check_output(["pg_dump", *args, "-Fc", "postgres"], env=env)))
     with psycopg.connect(url, autocommit=True) as conn:
         conn.execute("CREATE DATABASE rehearsal_restore")
     start = time.monotonic()
@@ -57,8 +61,8 @@ def restore(url, root):
             "--single-transaction",
             "-d",
             "rehearsal_restore",
-            backup,
         ],
+        input=cipher.decrypt(backup.read_bytes()),
         env=env,
         check=True,
     )

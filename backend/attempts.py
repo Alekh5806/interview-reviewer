@@ -74,6 +74,7 @@ def snapshot(conn, attempt):
 GENERATION_ERRORS = {
     "not_configured": "Gemini is not configured. Ask the administrator to set up AI access.",
     "quota": "Gemini reached a rate or quota limit. Wait for the limit to reset before retrying.",
+    "daily_limit": "AI practice has reached its daily limit. Choose local practice or try after midnight UTC.",
     "access_denied": "Gemini denied access. Ask the administrator to check the API key and permissions.",
     "model_unavailable": "Gemini could not find the configured model. Ask the administrator to check the model name.",
     "provider_rejected": "Gemini rejected the request. Ask the administrator to check the model and request settings.",

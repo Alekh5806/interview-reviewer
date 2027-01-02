@@ -64,10 +64,12 @@ def process_one(attempt_id=None, owner=None):
         if not conn.execute("SELECT id FROM attempts WHERE id = ? AND expires_at > ?" + lock,
                             (aid, int(time.time()))).fetchone():
             return True  # Deleted or expired during the provider request.
+        # A shared daily cap can delay a grade until tomorrow. Keep the candidate's retries.
+        used = tries if error == "daily_limit" else tries + 1
         saved = conn.execute("""
-            UPDATE grading_jobs SET status = ?, result = ?, error_code = ?, lease = NULL, lease_until = NULL
+            UPDATE grading_jobs SET status = ?, result = ?, error_code = ?, tries = ?, lease = NULL, lease_until = NULL
             WHERE question_id = ? AND lease = ? AND status = 'pending'
-        """, ("failed" if error else "complete", json.dumps(result) if result else None, error, qid, token))
+        """, ("failed" if error else "complete", json.dumps(result) if result else None, error, used, qid, token))
         if saved.rowcount:
             reconcile_grading(conn, aid)
     return True

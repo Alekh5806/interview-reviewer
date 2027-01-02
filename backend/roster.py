@@ -1,5 +1,7 @@
 """Local-only enrollment lookup. Hosted login uses OpenID Connect."""
 from datetime import date, datetime
+from pathlib import Path
+
 import openpyxl
 
 
@@ -60,3 +62,25 @@ def matches(path, enrollment, dob):
         return False
     finally:
         workbook.close()
+
+
+def create_demo(path):
+    """Create an opt-in synthetic local roster, without replacing any existing file."""
+    workbook = openpyxl.Workbook()
+    try:
+        workbook.active.append(["Enrollment", "DOB"])
+        workbook.active.append(["00000001", "01/01/2000"])
+        with path.open("xb") as target:
+            workbook.save(target)
+    finally:
+        workbook.close()
+
+
+if __name__ == "__main__":
+    destination = Path(__file__).with_name("Users.xlsx")
+    try:
+        create_demo(destination)
+    except FileExistsError:
+        print("Existing roster preserved. No changes made.")
+    else:
+        print("Local demo created. Use enrollment 00000001 and DOB 01012000.")

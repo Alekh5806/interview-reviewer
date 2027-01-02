@@ -10,6 +10,7 @@ from pypdf import PdfWriter
 
 from backend.app import create_app
 from backend.database import db
+from backend.roster import create_demo
 from backend.config import MAX_RESUME_SIZE_BYTES
 from resume_test_data import sample_stream
 
@@ -65,6 +66,17 @@ class LocalApp(unittest.TestCase):
 
 
 class API(LocalApp):
+    def test_new_checkout_and_existing_roster_are_safe(self):
+        path = self.root / "local-test.xlsx"
+        self.app.config["ROSTER"] = path
+        self.post("login", {"enrollment": "00000001", "dob": "01012000"}, 503)
+        create_demo(path)
+        self.assertTrue(self.login("00000001")["authenticated"])
+        original = path.read_bytes()
+        with self.assertRaises(FileExistsError):
+            create_demo(path)
+        self.assertEqual(path.read_bytes(), original)
+
     def test_unauthenticated_before_parsing(self):
         self.check(self.client.get("/api/attempts"), 401)
         with patch.object(self.agent, "parse_resume") as parser, patch.object(self.agent, "generate_interview") as generate:

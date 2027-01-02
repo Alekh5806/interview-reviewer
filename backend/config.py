@@ -26,6 +26,7 @@ def settings(overrides):
         "AUTH_MODE": os.getenv("AUTH_MODE", "oidc"),
         "SECRET_KEY": os.getenv("SESSION_SECRET"),
         "GEMINI_API_KEY": None if overrides.get("TESTING") else os.getenv("GEMINI_API_KEY"),
+        "GEMINI_DAILY_CALL_LIMIT": 0 if testing else int(os.getenv("GEMINI_DAILY_CALL_LIMIT", "0")),
         "GEMINI_MODEL": MODEL if overrides.get("TESTING") else os.getenv("GEMINI_MODEL", MODEL),
         "OIDC_ISSUER": os.getenv("OIDC_ISSUER", ""),
         "OIDC_CLIENT_ID": os.getenv("OIDC_CLIENT_ID"),
@@ -52,6 +53,8 @@ def settings(overrides):
     if config["APP_ENV"] != "development":
         if config["AUTH_MODE"] != "oidc" or config.get("DEBUG") or os.getenv("FLASK_DEBUG", "0") != "0":
             raise RuntimeError("Staging and production require OIDC with debug disabled.")
+        if config["GEMINI_API_KEY"] and config["GEMINI_DAILY_CALL_LIMIT"] <= 0:
+            raise RuntimeError("Set an approved GEMINI_DAILY_CALL_LIMIT before enabling hosted Gemini.")
         config.update(OPS_LOG=True, DEBUG=False)
     if not config.get("TESTING") and "DATABASE_URL" not in overrides:
         name = "LOCAL_DATABASE_URL" if config["AUTH_MODE"] == "local" else "DATABASE_URL"

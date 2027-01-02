@@ -6,7 +6,7 @@ import time
 import requests
 
 from .config import MODEL
-from .operations import provider_call
+from .operations import provider_call, reserve_call
 from .services.questions import MIX, POINTS, code_prompt, generated_set, local_set, text
 
 SKILLS = (
@@ -145,6 +145,8 @@ class InterviewAgent:
             if remaining < 2:
                 raise ProviderError("timeout")
             try:
+                if not reserve_call(usage):
+                    raise ProviderError("daily_limit")
                 usage["calls"] += 1
                 with requests.post(url, headers={"x-goog-api-key": self.api_key}, json=payload,
                                    timeout=(min(3, remaining / 3), min(16, remaining * 2 / 3)),

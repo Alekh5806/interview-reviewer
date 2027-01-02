@@ -9,11 +9,14 @@ From the repository root with Python 3.14, create a virtual environment if neede
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m backend.roster
 .\.venv\Scripts\python.exe -m backend.install_vision
 .\.venv\Scripts\python.exe -m backend.app
 ```
 
-Open [the local app](http://127.0.0.1:5000/). This standalone command always uses local mode. Use only synthetic roster details in development. The active worksheet of `backend/Users.xlsx` needs a header row followed by enrollment (text, preserve leading zeros) and date of birth. Enter DOB as DDMMYYYY. Direct loopback requests only. Do not expose this development server through a tunnel or proxy.
+Open [the local app](http://127.0.0.1:5000/). On a new checkout the roster command creates an ignored, synthetic account with enrollment `00000001` and DOB `01012000`. It never overwrites an existing roster. If you already have a local roster, your existing sign-in remains unchanged. Keep only synthetic data in development. Direct loopback requests only. Do not expose this development server through a tunnel or proxy.
+
+Before switching to an older branch, pulling a commit that removes the roster, or cleaning ignored files, preserve any authorized local records in private storage outside Git. Never commit `backend/Users.xlsx`, `backend/interview_history.json`, personal documents or database exports. Removing a file from a branch leaves previous revisions intact.
 
 ### Candidate interface
 
@@ -27,7 +30,8 @@ History fetches the current page of summaries, then reads progress or scores for
 
 Every new interview requires a signed-in candidate to upload a text-based PDF or DOCX. Drag it into the upload area or use **Browse files**. The browser first asks the application to extract technical topics, languages, project descriptions and work examples. Check the results before continuing. Headings such as Projects, Technical skills, Programming languages and Experience improve extraction. Scanned images require OCR outside the app.
 
-- Configure `GEMINI_API_KEY` privately in the process environment or the ignored root `.env`. Set `GEMINI_MODEL` to the intended staging model. The default is [gemini-3.1-flash-lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite).
+- Supply `GEMINI_API_KEY` privately at runtime. For local development only, you can use the ignored root `.env`. Set `GEMINI_MODEL` to the intended model. The default is [gemini-3.1-flash-lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite).
+- When enabling AI in staging or production, set a positive `GEMINI_DAILY_CALL_LIMIT` approved by the release owner. Web and background workers share the daily allowance. It resets at midnight UTC. The app counts requests, including retries. Set a separate spending limit and monitor costs as described in the [runbook](docs/STAGING.md).
 - The setup screen requires consent before it sends the reviewed profile to Gemini. Remove sensitive details before uploading. Common contact patterns are filtered, but filtering can miss private details. Use **Replace file** to correct the input. The app discards the file and keeps an account-bound, signed copy of the extracted profile in browser memory for up to 30 minutes. Treat this receipt as private. Never log it.
 - Gemini generates ten questions and server-side rubrics. For detected projects the app requires at least two project questions with references to extracted details. Detected work experience and language topics are also checked. Generated questions, references, feedback and saved topics can refer to the résumé and follow the interview retention period. The full profile is not written to the database.
 - If generation fails, use the specific error message to decide when to retry. The server logs only a request ID and a safe failure category for generation errors. While the receipt is valid, retry with the same upload or choose **Start local practice** for supported topics. Local practice uses the question bank and local grading, with no further Gemini requests. The app never switches modes automatically. A valid replay in the same mode returns the existing interview. When grading generated questions Gemini receives the question, reference, criteria and submitted response. Skips and drafts stay out of grading requests.
@@ -144,4 +148,4 @@ node --test tests/frontend.test.mjs
 
 The Python suite uses temporary storage, a synthetic roster, locally signed test tokens and in-memory sample documents. The JavaScript test uses Node 22.23 or newer and DOM doubles. Neither suite needs production credentials. With PostgreSQL utilities on PATH, run `python -m tests.postgres` for the integration suite. It uses a temporary password-protected cluster on a random loopback port with one schema per test and removes the test cluster on exit. See [candidate experience checks](docs/CANDIDATE_CHECKS.md) for the optional Playwright suite, accessibility checks and manual device validation. Run a real provider sign-in and device smoke test before release.
 
-Deployment remains on hold pending credential rotation verification, classification of the tracked roster, database cutover, grading validation and staging checks.
+Deployment remains on hold pending [Phase 5 verification](docs/STAGING_EVIDENCE.md), including the public history review, credential retirement, actual hosting controls and grading validation.

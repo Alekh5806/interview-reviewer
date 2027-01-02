@@ -17,6 +17,7 @@ from tests.test_phase1 import API, LocalApp
 from tests.test_attempts import Attempts
 from tests.test_grading import Grading
 from tests.test_oidc import HostedLogin
+from tests.test_operations import Operations
 
 
 @contextmanager
@@ -105,7 +106,7 @@ def run():
         try:
             suite = unittest.TestSuite(
                 unittest.defaultTestLoader.loadTestsFromTestCase(case)
-                for case in [API, Attempts, HostedLogin, Grading]
+                for case in [API, Attempts, HostedLogin, Grading, Operations]
             )
             return unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
         finally:

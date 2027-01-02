@@ -193,6 +193,7 @@ test('failed grades withhold the percentage and retry shows quoted feedback as t
             failed: Number(state === 'failed'), retryable: state === 'failed', questionSource: 'gemini',
             score: done ? 50 : null, earned: done ? 5 : 0, maximum: 10,
             answers: [{ question: 'Example', grading: state, topic: 'Java', maximum: 10,
+                error: state === 'failed' ? 'daily_limit' : null,
                 user_answer: '<T>', expected_answer: 'Type parameter', points: done ? 5 : null,
                 criteria: ['Syntax', 'Purpose'], model: 'test', rubricVersion: 'practice-v1',
                 checks: [{ met: true, quote: '<T>' }, { met: false, quote: '' }], nextStep: 'Explain T.' }]
@@ -201,10 +202,12 @@ test('failed grades withhold the percentage and retry shows quoted feedback as t
     await import('../frontend/result.js?grading');
     const { retryGrades, score, points, auditLog } = ui.nodes;
     assert.equal(score.textContent, '—');
+    assert.match(ui.nodes.gradingStatus.textContent, /midnight UTC/);
     assert.equal(retryGrades.hidden, false);
     assert.equal(ui.print.disabled, true);
     await retryGrades.handlers.click();
     assert.equal(retryGrades.hidden, true);
+    assert.doesNotMatch(ui.nodes.gradingStatus.textContent, /midnight UTC/);
     assert.equal(score.textContent, '50%');
     assert.equal(ui.print.disabled, false);
     assert.equal(ui.nodes.skillScores.children[0].children[2].textContent, '5 / 10 pts');

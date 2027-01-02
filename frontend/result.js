@@ -240,7 +240,9 @@ function showReport(report) {
         fallback_general: 'AI unavailable. General short-answer grading used.',
         legacy: 'Previous interviews have no stored grading criteria.'
     };
-    grading.textContent = origin[report.questionSource] || '';
+    grading.textContent = report.answers.some(answer => answer.error === 'daily_limit') ?
+        'Your answers are saved. The daily AI limit has been reached. Retry grading after midnight UTC.' :
+        origin[report.questionSource] || '';
     latest = report;
     showDetails(report);
     printButton.disabled = Boolean(report.pending) || !final;
