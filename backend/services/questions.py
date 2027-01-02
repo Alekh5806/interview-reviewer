@@ -17,6 +17,11 @@ ALIASES = {
     "data structures": "DS", "ds": "DS", "dsa": "DS", "algorithms": "DS",
 }
 
+def code_prompt(prompt, language, snippet):
+    """One portable format for the saved question, review, grader and print view."""
+    return f"{prompt}\n```{language}\n{snippet}\n```"
+
+
 # Only reviewed short-response items are automatically scored. Each entry maps
 # a subject-local ID to accepted alternatives and an optional prompt correction.
 REVIEWED = {
@@ -29,7 +34,14 @@ REVIEWED = {
         15: ("except", "Which keyword begins an exception handler after try?"),
         16: ("yield", "Which keyword produces a value while suspending a Python generator function?"),
         18: ("PEP 8|PEP8", "Which numbered PEP is the Python style guide?"),
-        1: (), 3: (), 5: (), 7: (), 10: (), 12: (), 14: (), 65: (),
+        1: (None, code_prompt("What does this print?", "python", "print(2 ** 3)")),
+        3: (None, code_prompt("What is the data type of this expression?", "python", "10 / 2")),
+        5: (None, code_prompt("What does this print?", "python", "print(type([]))")),
+        7: (None, code_prompt("What does this print?", "python", "print('Hello' * 3)")),
+        10: (None, code_prompt("What does this print?", "python", "print(10 // 3)")),
+        12: (None, code_prompt("What does this print?", "python", "x = {1, 2, 2}\nprint(len(x))")),
+        14: (None, code_prompt("What does this print?", "python", "print(bool([]))")),
+        65: (None, code_prompt("What does this print? Write '' for an empty string.", "python", "print('a' * 0)")),
     },
     "Java": {
         1: ("JVM|Java Virtual Machine", "What virtual machine executes Java bytecode?"),
@@ -38,21 +50,35 @@ REVIEWED = {
         8: ("no", "Can a Java class directly extend two classes? Answer yes or no."),
         11: ("HashMap", "Which Java Map class is the direct superclass of LinkedHashMap?"),
         12: ("false",), 13: ("Runnable", "Which functional interface with a void run() method can you pass to Thread?"),
-        3: (), 6: ("ArrayIndexOutOfBoundsException|java.lang.ArrayIndexOutOfBoundsException",
-                   "Name the exception thrown by int[] a = {1,2}; System.out.println(a[2]);"),
-        10: ("false",), 14: (), 18: (), 22: (), 25: (), 42: (),
+        3: (None, code_prompt("What does this print?", "java", 'System.out.println(10 + 20 + "Java");')),
+        6: ("ArrayIndexOutOfBoundsException|java.lang.ArrayIndexOutOfBoundsException",
+            code_prompt("Which exception does this throw?", "java", "int[] a = {1, 2};\nSystem.out.println(a[2]);")),
+        10: ("false", code_prompt("What does this print?", "java",
+                                  'String s1 = "Hello";\nString s2 = new String("Hello");\nSystem.out.println(s1 == s2);')),
+        14: (None, code_prompt("What does this print?", "java", "System.out.println(Math.min(Double.MIN_VALUE, 0.0d));")),
+        18: (None, code_prompt("What does this print?", "java", "int x = 5;\nSystem.out.println(x++ + ++x);")),
+        22: (None, code_prompt("What does this print?", "java", 'System.out.println("Java" + 10 + 20);')),
+        25: (None, code_prompt("What does this print?", "java",
+                               'boolean b = false;\nif (b = true)\n    System.out.println("A");\nelse\n    System.out.println("B");')),
+        42: (None, code_prompt("What does this print?", "java", "System.out.println(10 % 3);")),
     },
     "DS": {
         1: ("stack|a stack",), 2: ("O(1)|constant|constant time",), 5: ("queue|a queue",),
         6: ("2|two",), 10: ("left|left subtree|the left subtree",),
         11: ("O(n)|linear|linear time",), 13: ("preorder|pre-order|pre order",),
-        3: ("2", "Start with an empty stack. Push 1, then push 2. What does pop() return?"),
+        3: ("2", code_prompt("What value does pop return?", "pseudocode",
+                             "stack = empty_stack()\nstack.push(1)\nstack.push(2)\nstack.pop()")),
         7: ("2*i+1|2i+1|i*2+1|1+2*i|1+2i",
-                   "In a zero-based binary heap, give the left child index of i as a formula."),
-        12: ("5", "In Java, int[] a = {10, 20}; int[] b = a; b[0] = 5; System.out.print(a[0]); What prints?"),
-        17: ("20", "An empty FIFO queue receives 10, removes its head, then receives 20. What does peek() return?"),
-        20: ("1", "In Python, L = [1, 2, 3]; L.insert(0, 4); print(L[1]). What prints?"),
-        24: ("1", "A circular queue uses three slots. If the tail is at index 0, what is (tail + 1) % 3?"), 27: (),
+            code_prompt("Give the left child index as a formula in i for this zero-based binary heap.",
+                        "pseudocode", "parent = heap[i]")),
+        12: ("5", code_prompt("What does this print?", "java",
+                              "int[] a = {10, 20};\nint[] b = a;\nb[0] = 5;\nSystem.out.print(a[0]);")),
+        17: ("20", code_prompt("What value does peek return?", "pseudocode",
+                               "queue = empty_fifo()\nqueue.enqueue(10)\nqueue.dequeue()\nqueue.enqueue(20)\nqueue.peek()")),
+        20: ("1", code_prompt("What does this print?", "python", "L = [1, 2, 3]\nL.insert(0, 4)\nprint(L[1])")),
+        24: ("1", code_prompt("What is the next tail index in this circular queue?", "pseudocode",
+                              "tail = 0\nnext_tail = (tail + 1) % 3")),
+        27: (None, code_prompt("Convert this infix expression to postfix.", "expression", "A + B")),
     },
     "DBMS": {
         1: ("primary key", "Which designated table constraint uniquely identifies each row and disallows nulls?"),
@@ -65,12 +91,18 @@ REVIEWED = {
         11: ("atomicity", "Which ACID property requires a transaction to succeed or fail as a unit?"),
         13: ("candidate key", "What is a minimal superkey called?"),
         14: ("alter table|alter", "Which SQL command changes an existing table definition?"),
-        2: ("3", "Employees contains three rows. How many rows does SELECT * FROM Employees return?"),
-        5: ("4", "Orders has four rows, one with a null price. What does SELECT COUNT(*) FROM Orders return?"),
-        9: ("2", "Customers has cities A, A, B. How many rows does SELECT DISTINCT City FROM Customers return?"),
-        12: ("3", "Student has CourseID values 1, 1, 2, 3. Course has 1, 2. How many rows does an inner join on CourseID return?"),
-        15: ("2", "Names are Amy, Abe, Ben. How many rows match WHERE Name LIKE 'A%'?"),
-        18: ("1|one", "How many columns are added by ALTER TABLE Users ADD Email VARCHAR(255)?"),
+        2: ("3", code_prompt("Employees has three rows. How many rows does this query return?",
+                             "sql", "SELECT *\nFROM Employees;")),
+        5: ("4", code_prompt("Orders has four rows, one with a null price. What count does this return?",
+                             "sql", "SELECT COUNT(*)\nFROM Orders;")),
+        9: ("2", code_prompt("Customers has cities A, A, B. How many rows does this return?",
+                             "sql", "SELECT DISTINCT City\nFROM Customers;")),
+        12: ("3", code_prompt("Student has CourseID values 1, 1, 2, 3. Course has 1, 2. How many rows does this return?",
+                              "sql", "SELECT *\nFROM Student AS s\nINNER JOIN Course AS c\n    ON s.CourseID = c.CourseID;")),
+        15: ("2", code_prompt("Names are Amy, Abe, Ben. How many rows match this condition?",
+                              "sql", "WHERE Name LIKE 'A%'")),
+        18: ("1|one", code_prompt("How many columns does this statement add?",
+                                  "sql", "ALTER TABLE Users\nADD Email VARCHAR(255);")),
     },
 }
 
@@ -98,12 +130,11 @@ def catalog():
         for number, rule in rules.items():
             row = by_id[number]
             prompt = rule[1] if len(rule) == 2 else row["question"]
-            alternatives = rule[0].split("|") if rule else [row["answer"]]
+            alternatives = rule[0].split("|") if rule and rule[0] else [row["answer"]]
             if alternatives == [""]:
                 if (subject, number) != ("python", 65):
                     raise ValueError("Missing reference")
                 alternatives = ["''", '""', "empty string", "blank line"]
-                prompt += " Write '' for an empty string."
             kind = row["type"]
             answer = "" if (subject, number) == ("python", 65) else alternatives[0]
             rubric = dict(version=VERSION, bankId=f"{subject}:{number}", topic=TOPICS[subject],

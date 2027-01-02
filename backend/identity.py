@@ -103,7 +103,7 @@ def guard():
             raise ApiError(403, "csrf_failed", "Your session changed. Reload and try again.")
         if request.endpoint != "parse_resume":
             request.max_content_length = 64 * 1024
-        if request.endpoint in {"parse_resume", "start_attempt", "grade_attempt", "retry_grading"}:
+        if request.endpoint in {"parse_resume", "create_attempt", "grade_attempt", "retry_grading"}:
             limit("provider_ip", request.remote_addr, 120)
             limit("provider_user", g.owner, 30)
         if request.endpoint == "create_attempt":

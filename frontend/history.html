@@ -1,43 +1,60 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Interview history | Interview Reviewer</title>
-    <style>
-        :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; background: #020617; color: #f8fafc; }
-        * { box-sizing: border-box; }
-        main { max-width: 880px; margin: 64px auto; padding: 0 20px; }
-        header, article, nav, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-        header, article { justify-content: space-between; }
-        header { border-bottom: 1px solid #26334c; padding-bottom: 24px; }
-        h1, h2, p { margin: 0; }
-        h1 { font-size: clamp(26px, 5vw, 38px); letter-spacing: -0.04em; }
-        h2 { font-size: 17px; overflow-wrap: anywhere; margin: 8px 0; }
-        article { background: #0f172a; padding: 22px; border: 1px solid #253250; border-radius: 16px; margin: 12px 0; }
-        article > div:first-child { flex: 1 1 300px; min-width: 0; }
-        p { color: #b6c2da; font-size: 14px; }
-        #notice { margin-top: 22px; line-height: 1.6; }
-        .state { color: #a5b4fc; font-size: 13px; font-weight: 700; }
-        a, button { font: 600 14px system-ui; color: white; border: 1px solid #465576; padding: 10px 14px;
-                     border-radius: 9px; cursor: pointer; background: transparent; text-decoration: none; }
-        a { background: #4f46e5; border-color: #6366f1; }
-        button:disabled { opacity: .45; cursor: default; }
-        .delete { color: #fda4af; }
-        .sign-out { position: absolute; top: 12px; right: 16px; }
-        nav { justify-content: center; margin-top: 25px; }
-        :focus-visible { outline: 3px solid #a5b4fc; outline-offset: 4px; }
-    </style>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <title>My interviews · Interview Reviewer</title>
+    <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+    <script src="/assets/theme.js"></script>
+    <link rel="stylesheet" href="/practice.css">
+    <link rel="stylesheet" href="/assets/reports.css">
+    <script type="module" src="/history.js"></script>
 </head>
-<body>
-<main>
-    <header><h1>Interview history</h1><a href="/selection.html">New interview</a></header>
-    <p id="notice" role="status">Loading your interviews…</p>
-    <section aria-label="Your interviews" id="list"></section>
-    <nav aria-label="History pages">
-        <button id="previous" disabled>Previous</button><span id="page"></span><button id="next" disabled>Next</button>
+<body class="history">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+    <div class="bar">
+        <span class="brand"><img src="/assets/logo.svg" width="38" height="38" alt=""><span>Interview Reviewer</span></span>
+        <div class="theme">
+            <button class="square" id="appearance" aria-label="Choose theme" aria-expanded="false" aria-controls="themes">
+                <svg class="icon sun" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg><svg class="icon moon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg><span role="tooltip">Theme</span>
+            </button>
+            <div class="popup" id="themes" hidden role="group" aria-label="Theme">
+                <button data-theme="dark"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg>Dark</button>
+                <button data-theme="light"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg>Light</button>
+                <button data-theme="system"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#system"/></svg>System</button>
+            </div>
+        </div>
+        <button class="square" id="menu" aria-controls="account" aria-label="Navigation" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#menu"/></svg></button>
+        <nav id="account" aria-label="Main">
+            <a href="/selection.html"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#new"/></svg>New interview</a>
+            <a href="/history.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#history"/></svg>My interviews</a>
+        </nav>
+    </div>
+</header>
+<main id="main" tabindex="-1">
+    <div class="intro">
+        <div>
+            <h1>My interviews</h1>
+            <p class="lead">Pick up where you left off or review a past session.</p>
+        </div>
+        <a class="btn primary" href="/selection.html"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus"/></svg> New interview</a>
+    </div>
+    <div id="toast" role="status"></div>
+    <p role="status" id="notice" tabindex="-1">Loading interviews…</p>
+    <div id="historyLoading" class="skeleton" aria-hidden="true"></div>
+    <section id="empty" class="panel" hidden>
+        <div class="conversation" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chat"/></svg><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#wave"/></svg><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#done"/></svg></div>
+        <h2 id="emptyHeading" tabindex="-1">No saved interviews yet</h2>
+        <p>Upload a resume to start. Your drafts and reports will appear here.</p>
+        <a class="btn primary" href="/selection.html">Start an interview <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+    </section>
+    <div id="list"></div>
+    <nav class="actions pager" id="pager" aria-label="Interview history pages" hidden>
+        <button id="previous" disabled><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg> Previous</button>
+        <span id="page"></span>
+        <button id="next" disabled>Next <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></button>
     </nav>
 </main>
-<script type="module" src="/history.js"></script>
 </body>
 </html>

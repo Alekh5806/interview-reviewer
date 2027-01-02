@@ -53,6 +53,13 @@ class LocalApp(unittest.TestCase):
         csrf = client.get("/api/session").json["data"]["csrfToken"]
         return self.check(client.post("/api/" + path, json=payload, headers={"X-CSRF-Token": csrf}), status)
 
+    def uploaded(self, text="Skills: Python"):
+        headers = {"X-CSRF-Token": self.client.get("/api/session").json["data"]["csrfToken"]}
+        with patch("backend.app.extract_isolated", return_value=text):
+            result = self.client.post("/api/parse-resume", headers=headers,
+                                      data={"resume": (io.BytesIO(b"fixture"), "test.pdf")})
+        return self.check(result, 200)["resumeToken"]
+
     def login(self, enrollment="001", client=None):
         return self.post("login", {"enrollment": enrollment, "dob": "01012000"}, client=client)
 
@@ -117,12 +124,12 @@ class API(LocalApp):
 
     def test_provider_limit(self):
         self.login()
+        token = self.uploaded()
         with patch.object(self.agent, "generate_interview", wraps=self.agent.generate_interview) as mock:
-            for i in range(30):
-                item = self.post("attempts", {"skills": ["Python"], "requestId": str(i)})
-                self.post("attempts/" + item["id"] + "/start", {})
-            self.post("attempts/" + item["id"] + "/start", {}, 429)
-            self.assertEqual(mock.call_count, 30)
+            for _ in range(29):
+                self.post("attempts", {"resumeToken": token, "useAI": False})
+            self.post("attempts", {"resumeToken": token, "useAI": False}, 429)
+            self.assertEqual(mock.call_count, 1)
 
     def test_source_limits_survive_new_sessions(self):
         with patch("backend.identity.matches", return_value=False):
@@ -147,6 +154,16 @@ class API(LocalApp):
             with self.client.get("/" + name + ".js") as module:
                 self.assertEqual(module.status_code, 200)
                 self.assertNotRegex(module.text, r"\.innerHTML|127\.0\.0\.1|userId|isLoggedIn")
+        for resource in ("/practice.css", "/media.js", "/ui.js", "/assets/theme.js", "/assets/start.css",
+                         "/assets/reports.css", "/assets/studio.css", "/assets/icons.svg", "/assets/logo.svg",
+                         "/assets/wave.svg", "/assets/plus-jakarta-sans.woff2", "/assets/inter.woff2",
+                         "/assets/jetbrains-mono.woff2"):
+            with self.client.get(resource) as asset:
+                self.assertEqual(asset.status_code, 200)
+                self.assertNotIn("unsafe-inline", asset.headers["Content-Security-Policy"])
+        self.check(self.client.get("/assets/Users.xlsx"), 404)
+        self.check(self.client.get("/assets/../backend/app.py"), 404)
+        self.check(self.client.get("/media.html"), 404)
         self.check(self.client.get("/backend/Users.xlsx"), 404)
 
 

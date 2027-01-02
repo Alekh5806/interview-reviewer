@@ -1,365 +1,85 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Authentication | MockPrep AI Pro</title>
-
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@500;700&display=swap"
-        rel="stylesheet">
-
-    <style>
-        :root {
-            --primary: #6366f1;
-            --primary-glow: rgba(99, 102, 241, 0.5);
-            --bg-dark: #020617;
-            --glass: rgba(15, 23, 42, 0.8);
-            --glass-border: rgba(255, 255, 255, 0.08);
-            --text-main: #f8fafc;
-            --text-dim: #94a3b8;
-            --error: #fb7185;
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            outline: none;
-        }
-
-        body {
-            background-color: var(--bg-dark);
-            color: var(--text-main);
-            height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            overflow: hidden;
-            font-family: 'Inter', sans-serif;
-        }
-
-        #codeCanvas {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            z-index: -1;
-            /* Changed from 0.12 to 0.3 for better visibility */
-            opacity: 0.3;
-        }
-
-        .login-card {
-            background: var(--glass);
-            backdrop-filter: blur(25px);
-            border: 1px solid var(--glass-border);
-            padding: 3.5rem 3rem;
-            border-radius: 28px;
-            width: 90%;
-            max-width: 460px;
-            text-align: center;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
-            animation: cardEntrance 0.8s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        @keyframes cardEntrance {
-            from {
-                opacity: 0;
-                transform: translateY(20px);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        .logo-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            background: rgba(99, 102, 241, 0.1);
-            border: 1px solid rgba(99, 102, 241, 0.3);
-            padding: 6px 16px;
-            border-radius: 20px;
-            margin-bottom: 1.5rem;
-            animation: badgePulse 2s infinite ease-in-out;
-        }
-
-        @keyframes badgePulse {
-
-            0%,
-            100% {
-                transform: scale(1);
-                box-shadow: 0 0 0px var(--primary-glow);
-            }
-
-            50% {
-                transform: scale(0.98);
-                box-shadow: 0 0 15px var(--primary-glow);
-            }
-        }
-
-        .logo-badge span {
-            font-family: 'Fira Code', monospace;
-            color: var(--primary);
-            font-weight: 700;
-            font-size: 0.75rem;
-            letter-spacing: 1px;
-        }
-
-        h1 {
-            font-size: 2.2rem;
-            font-weight: 800;
-            line-height: 1.1;
-            margin-bottom: 0.5rem;
-            letter-spacing: -1.5px;
-        }
-
-        .gradient-text {
-            background: linear-gradient(135deg, #fff 30%, var(--primary) 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        .typing-container {
-            font-family: 'Fira Code', monospace;
-            color: var(--text-dim);
-            font-size: 0.85rem;
-            min-height: 1.5em;
-            margin-bottom: 2.5rem;
-        }
-
-        .form-group {
-            text-align: left;
-            margin-bottom: 1.5rem;
-        }
-
-        label {
-            display: block;
-            font-size: 0.7rem;
-            font-weight: 700;
-            margin-bottom: 8px;
-            color: var(--text-dim);
-            text-transform: uppercase;
-            letter-spacing: 1.5px;
-        }
-
-        /* --- INPUT GROUP FOR EYE BUTTON --- */
-        .input-group {
-            position: relative;
-            display: flex;
-            align-items: center;
-        }
-
-        input {
-            width: 100%;
-            padding: 14px 16px;
-            padding-right: 45px;
-            /* Space for the eye */
-            background: rgba(0, 0, 0, 0.4);
-            border: 1px solid var(--glass-border);
-            border-radius: 12px;
-            color: white;
-            font-size: 1rem;
-            transition: 0.2s;
-        }
-
-        input:focus {
-            border-color: var(--primary);
-            box-shadow: 0 0 0 4px var(--primary-glow);
-        }
-
-        .eye-toggle {
-            position: absolute;
-            right: 15px;
-            cursor: pointer;
-            color: var(--text-dim);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: 0.3s;
-            user-select: none;
-            font-size: 1.1rem;
-        }
-
-        .eye-toggle:hover {
-            color: var(--primary);
-        }
-
-        /* --- NEW ANIMATION STYLES --- */
-
-/* The class we will add using JavaScript when clicked */
-.eye-toggle.cyber-glitch {
-    animation: glitch-effect 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
-}
-
-/* The Keyframes: Jitter, Scale, and Color Flash */
-@keyframes glitch-effect {
-    0% {
-        transform: scale(1) rotate(0deg);
-        color: var(--text-dim);
-        filter: drop-shadow(0 0 0 transparent);
-    }
-    20% {
-        transform: scale(0.8) skew(20deg); /* Distort */
-        color: #06b6d4; /* Cyan Flash */
-    }
-    40% {
-        transform: scale(1.1) rotate(180deg);
-        color: #f43f5e; /* Pink/Error Flash */
-        filter: drop-shadow(0 0 8px #f43f5e); /* Glow */
-    }
-    60% {
-        transform: scale(0.9) skew(-20deg); /* Distort other way */
-        color: #06b6d4; /* Cyan Flash */
-    }
-    80% {
-        transform: scale(1.05) rotate(360deg);
-    }
-    100% {
-        transform: scale(1) rotate(360deg);
-        color: var(--primary); /* Land on your primary color */
-    }
-}
-
-        .btn-login {
-            width: 100%;
-            padding: 16px;
-            background: var(--primary);
-            color: white;
-            border: none;
-            border-radius: 12px;
-            font-size: 1rem;
-            font-weight: 800;
-            cursor: pointer;
-            transition: 0.3s;
-            margin-top: 1rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-            font-family: 'Fira Code', monospace;
-        }
-
-        .btn-login:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 30px var(--primary-glow);
-        }
-
-        .loader {
-            width: 18px;
-            height: 18px;
-            border: 2px solid rgba(255, 255, 255, 0.3);
-            border-top-color: #fff;
-            border-radius: 50%;
-            display: none;
-            animation: spin 0.8s linear infinite;
-        }
-
-        #error-msg {
-            color: var(--error);
-            font-size: 0.75rem;
-            margin-top: 1.5rem;
-            font-family: 'Fira Code', monospace;
-            display: none;
-            padding: 12px;
-            background: rgba(251, 113, 133, 0.1);
-            border-radius: 8px;
-            border: 1px solid rgba(251, 113, 133, 0.2);
-        }
-
-        #success-overlay {
-            position: fixed;
-            inset: 0;
-            background: var(--bg-dark);
-            z-index: 100;
-            display: none;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            font-family: 'Fira Code', monospace;
-        }
-
-        @keyframes spin {
-            to {
-                transform: rotate(360deg);
-            }
-        }
-
-        @keyframes shake {
-
-            0%,
-            100% {
-                transform: translateX(0);
-            }
-
-            25% {
-                transform: translateX(-8px);
-            }
-
-            75% {
-                transform: translateX(8px);
-            }
-        }
-    </style>
-</head>
-
-<body>
-    <canvas id="codeCanvas"></canvas>
-
-    <div class="login-card" id="loginCard">
-        <div class="logo-badge">
-            <span>● UVPCE Gateway</span>
-        </div>
-
-        <h1>Crack the <span class="gradient-text">Interview</span></h1>
-
-        <div class="typing-container">
-            <span id="typewriter"></span><span class="cursor" style="color: var(--primary);">|</span>
-        </div>
-
-        <form hidden>
-            <div class="form-group">
-                <label for="enrollment">Enrollment Number</label>
-                <input type="text" id="enrollment" placeholder="Username" required autocomplete="off">
-            </div>
-
-            <div class="form-group">
-                <label for="dob">Date of Birth (DDMMYYYY)</label>
-                <div class="input-group">
-                    <input type="password" id="dob" placeholder="Password" required>
-                    <button type="button" class="eye-toggle" aria-label="Show or hide date of birth" style="border:0;background:none">
-                        <svg id="eyeIcon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
-                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                            stroke-linejoin="round">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                            <circle cx="12" cy="12" r="3"></circle>
-                        </svg>
-                    </button>
-                </div>
-            </div>
-
-            <button type="submit" class="btn-login" id="loginBtn">
-                <span id="btnText">INITIALIZE SESSION</span>
-                <div class="loader" id="loader"></div>
-            </button>
-
-
-        </form>
-        <div id="error-msg" role="alert"></div>
-    </div>
-
-    <div id="success-overlay">
-        <div style="color: var(--primary); font-weight: 800; font-size: 1.5rem; letter-spacing: 4px;">ACCESS GRANTED
-        </div>
-        <div style="color: var(--text-dim); margin-top: 12px; font-size: 0.8rem; text-transform: uppercase;">
-            Synchronizing Neural Track...</div>
-    </div>
-
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <title>Sign in · Interview Reviewer</title>
+    <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+    <script src="/assets/theme.js"></script>
+    <link rel="stylesheet" href="/practice.css">
+    <link rel="stylesheet" href="/assets/start.css">
     <script type="module" src="/login.js"></script>
+</head>
+<body class="login">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+    <div class="bar">
+        <span class="brand"><img src="/assets/logo.svg" width="38" height="38" alt=""><span>Interview Reviewer</span></span>
+        <div class="theme">
+            <button class="square" id="appearance" aria-label="Choose theme" aria-expanded="false" aria-controls="themes">
+                <svg class="icon sun" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg><svg class="icon moon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg><span role="tooltip">Theme</span>
+            </button>
+            <div class="popup" id="themes" hidden role="group" aria-label="Theme">
+                <button data-theme="dark"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg>Dark</button>
+                <button data-theme="light"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg>Light</button>
+                <button data-theme="system"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#system"/></svg>System</button>
+            </div>
+        </div>
+    </div>
+</header>
+<main id="main" tabindex="-1" class="welcome-grid">
+    <div class="welcome">
+        <span class="badge violet"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#spark"/></svg> AI-powered interview practice</span>
+        <h1>Your next interview<br><em>starts here.</em></h1>
+        <p class="lead">Turn your resume into a personalized practice interview and discover where you can improve.</p>
+    </div>
+    <section class="panel sign-in" aria-labelledby="signTitle">
+        <span class="tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#lock"/></svg></span>
+        <h2 id="signTitle">Welcome back</h2>
+        <p id="loginHint" role="status">Checking sign-in options…</p>
+        <form id="loginForm" hidden>
+            <div id="localFields" hidden>
+                <label for="enrollment">Enrollment number</label>
+                <div class="field">
+                    <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#user"/></svg><input id="enrollment" maxlength="64" autocomplete="username" placeholder="Enter your enrollment number" aria-describedby="enrollHelp" required>
+                </div>
+                <small id="enrollHelp">Include any leading zeros.</small>
+                <label for="dob">Date of birth</label>
+                <div class="field">
+                    <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#calendar"/></svg><input type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{8}" maxlength="8"
+                        id="dob" placeholder="DDMMYYYY" title="Use eight digits, DDMMYYYY" aria-describedby="dobHelp" required>
+                    <button class="square" type="button" id="reveal" aria-controls="dob" aria-label="Show date of birth"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#eye"/></svg></button>
+                </div>
+                <small id="dobHelp">Use DDMMYYYY, for example 01012000.</small>
+            </div>
+            <p class="error" id="error-msg" role="alert" tabindex="-1"></p>
+            <button class="primary wide" id="loginBtn" type="submit">Sign in <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></button>
+        </form>
+    </section>
+    <section class="preview" aria-label="Sample interview">
+        <div class="preview-label">
+            <span class="eyebrow">Example interview</span>
+            <button class="square" id="previousSample" aria-label="Previous example"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg></button>
+            <button class="square" id="nextSample" aria-label="Next example"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></button>
+        </div>
+        <div id="sample" aria-live="polite" aria-atomic="true">
+            <div class="bubble prompt"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#wave"/></svg></span>
+                <div><strong id="sampleTopic">System design</strong>
+                    <p id="sampleQ">How did you speed up your product search?</p></div>
+            </div>
+            <div class="bubble reply"><span class="tile cyan"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#user"/></svg></span>
+                <div><strong>Your answer</strong>
+                    <p id="sampleA">I cached popular searches and indexed the category column.</p></div>
+            </div>
+            <p class="feedback"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#spark"/></svg><span id="sampleTip">Go further by sharing the before and after timings.</span></p>
+        </div>
+        <div class="features">
+            <span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#file"/></svg>Resume-based questions</span>
+            <span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#camera"/></svg>Optional camera coach</span>
+            <span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chart"/></svg>Topic reports</span>
+        </div>
+    </section>
+</main>
+<div id="toast" role="status"></div>
 </body>
-
 </html>

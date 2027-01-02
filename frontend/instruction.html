@@ -1,360 +1,74 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neural Protocols | MockPrep Pro</title>
-
-
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@500;700&display=swap"
-        rel="stylesheet">
-
-    <style>
-        :root {
-            --primary: #6366f1;
-            --primary-glow: rgba(99, 102, 241, 0.4);
-            --bg-dark: #070b14;
-            --glass: rgba(15, 23, 42, 0.8);
-            --glass-border: rgba(255, 255, 255, 0.08);
-            --text-main: #f8fafc;
-            --text-dim: #94a3b8;
-            --accent-orange: #fb923c;
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            outline: none;
-        }
-
-        body {
-            background-color: var(--bg-dark);
-            color: var(--text-main);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            overflow-x: hidden;
-            font-family: 'Inter', sans-serif;
-            padding: 20px;
-        }
-
-        /* --- MATRIX BACKGROUND --- */
-        #codeCanvas {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            z-index: -1;
-            opacity: 0.15;
-        }
-
-        /* --- MAIN CONTAINER --- */
-        .instruction-card {
-            background: var(--glass);
-            backdrop-filter: blur(25px);
-            border: 1px solid var(--glass-border);
-            padding: 3.5rem 3rem;
-            border-radius: 24px;
-            width: 95%;
-            max-width: 850px;
-            text-align: center;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
-            animation: cardEntrance 0.8s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        @keyframes cardEntrance {
-            from {
-                opacity: 0;
-                transform: translateY(20px);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        /* --- BRANDING --- */
-        .brand {
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            background: rgba(99, 102, 241, 0.1);
-            border: 1px solid rgba(99, 102, 241, 0.3);
-            padding: 6px 16px;
-            border-radius: 20px;
-            margin-bottom: 1.5rem;
-            animation: badgePulse 2s infinite ease-in-out;
-        }
-
-        @keyframes badgePulse {
-
-            0%,
-            100% {
-                opacity: 1;
-                transform: scale(1);
-            }
-
-            50% {
-                opacity: 0.7;
-                transform: scale(0.98);
-            }
-        }
-
-        .brand span {
-            font-family: 'Fira Code', monospace;
-            color: var(--primary);
-            font-weight: 700;
-            font-size: 0.8rem;
-            letter-spacing: 1px;
-        }
-
-        /* --- HEADINGS --- */
-        h1 {
-            font-size: 2.5rem;
-            font-weight: 800;
-            line-height: 1.1;
-            margin-bottom: 0.5rem;
-            letter-spacing: -1.5px;
-        }
-
-        .gradient-text {
-            background: linear-gradient(135deg, #fff 30%, var(--primary) 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        .typing-container {
-            font-family: 'Fira Code', monospace;
-            color: var(--text-dim);
-            font-size: 0.95rem;
-            min-height: 1.5em;
-            margin-bottom: 3rem;
-        }
-
-        .cursor {
-            display: inline-block;
-            width: 2px;
-            height: 1em;
-            background-color: var(--primary);
-            animation: blink 1s infinite;
-            margin-left: 4px;
-            vertical-align: middle;
-        }
-
-        /* --- GRID LAYOUT --- */
-        .grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 1.5rem;
-            margin-bottom: 2.5rem;
-            text-align: left;
-        }
-
-        .card {
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid var(--glass-border);
-            padding: 1.5rem;
-            border-radius: 16px;
-            transition: all 0.3s ease;
-        }
-
-        .card:hover {
-            transform: translateY(-5px);
-            border-color: var(--primary);
-            background: rgba(99, 102, 241, 0.05);
-            box-shadow: 0 10px 20px -10px rgba(99, 102, 241, 0.2);
-        }
-
-        .icon-box {
-            font-size: 1.5rem;
-            margin-bottom: 1rem;
-            display: block;
-        }
-
-        .card h3 {
-            font-size: 1rem;
-            color: #fff;
-            margin-bottom: 0.5rem;
-            font-weight: 700;
-        }
-
-        .card p {
-            font-size: 0.85rem;
-            color: var(--text-dim);
-            line-height: 1.5;
-        }
-
-        /* --- WARNING BANNER --- */
-        .warning-banner {
-            background: rgba(251, 146, 60, 0.05);
-            border: 1px dashed var(--accent-orange);
-            padding: 1.2rem;
-            border-radius: 12px;
-            margin-bottom: 3rem;
-            text-align: left;
-        }
-
-        .warning-banner h4 {
-            color: var(--accent-orange);
-            font-size: 0.85rem;
-            margin-bottom: 0.8rem;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .rules-list {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-            gap: 8px;
-            list-style: none;
-        }
-
-        .rules-list li {
-            font-size: 0.8rem;
-            color: var(--text-dim);
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .rules-list li::before {
-            content: "•";
-            color: var(--accent-orange);
-        }
-
-        /* --- FOOTER ACTIONS --- */
-        .actions {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            border-top: 1px solid var(--glass-border);
-            padding-top: 2rem;
-        }
-
-        .btn-back {
-            color: var(--text-dim);
-            text-decoration: none;
-            font-size: 0.9rem;
-            font-weight: 600;
-            font-family: 'Fira Code', monospace;
-            transition: 0.3s;
-        }
-
-        .btn-back:hover {
-            color: #fff;
-            transform: translateX(-5px);
-        }
-
-        .btn-begin {
-            background: var(--primary);
-            color: white;
-            padding: 1rem 3rem;
-            border-radius: 12px;
-            text-decoration: none;
-            font-weight: 800;
-            font-size: 1rem;
-            border: none;
-            cursor: pointer;
-            transition: all 0.3s;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            font-family: 'Fira Code', monospace;
-            box-shadow: 0 10px 20px -10px var(--primary);
-        }
-
-        .btn-begin:hover {
-            transform: translateY(-2px);
-            filter: brightness(1.1);
-            box-shadow: 0 15px 30px -10px var(--primary);
-        }
-
-        @media (max-width: 650px) {
-            h1 {
-                font-size: 1.8rem;
-            }
-
-            .actions {
-                flex-direction: column-reverse;
-                gap: 1.5rem;
-            }
-
-            .btn-begin {
-                width: 100%;
-            }
-        }
-
-        .sign-out {
-            position: fixed; right: 12px; top: 8px; z-index: 1100;
-            padding: 6px 12px; color: white; background: #1e293b;
-            border: 1px solid #94a3b8; border-radius: 8px; cursor: pointer;
-        }
-    </style>
-</head>
-
-<body>
-
-    <canvas id="codeCanvas"></canvas>
-
-    <main class="instruction-card">
-        <div class="brand">
-            <span>● MOCKPREP AI PRO</span>
-        </div>
-
-        <h1>Neural <span class="gradient-text">Protocols</span></h1>
-
-        <div class="typing-container">
-            <span id="typewriter"></span><span class="cursor"></span>
-        </div>
-
-        <section class="grid">
-            <div class="card">
-                <span class="icon-box">📋</span>
-                <h3>Adaptive Set</h3>
-                <p>Six theory and four code-reasoning questions. Code is never executed.</p>
-            </div>
-            <div class="card">
-                <span class="icon-box">🧠</span>
-                <h3>Neural Sync</h3>
-                <p>Your browser can read questions aloud.</p>
-            </div>
-            <div class="card">
-                <span class="icon-box">🎙️</span>
-                <h3>Audio Stream</h3>
-                <p>Use the Start/Stop Mic buttons for theory. Ensure your mic is active.</p>
-            </div>
-            <div class="card">
-                <span class="icon-box">📊</span>
-                <h3>Answer review</h3>
-                <p>Easy, medium and hard items carry 5, 10 and 15 points. Skips earn zero. The final score waits for every grade.</p>
-            </div>
-        </section>
-
-        <section class="warning-banner">
-            <h4>⚠️ Critical Rules</h4>
-            <ul class="rules-list">
-                <li>Wait for “Draft saved” before leaving. Resume from My interviews.</li>
-                <li>Starting a new interview keeps previous answers.</li>
-                <li>Keep background noise low</li>
-                <li>Review code before submission</li>
-            </ul>
-        </section>
-
-        <footer class="actions">
-            <a href="selection.html" class="btn-back">RECONFIGURE_SESSION</a>
-            <button class="btn-begin">Begin Simulation</button>
-        </footer>
-    </main>
-
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <title>Interview briefing · Interview Reviewer</title>
+    <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+    <script src="/assets/theme.js"></script>
+    <link rel="stylesheet" href="/practice.css">
+    <link rel="stylesheet" href="/assets/start.css">
     <script type="module" src="/instruction.js"></script>
+</head>
+<body class="instruction">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+    <div class="bar">
+        <span class="brand"><img src="/assets/logo.svg" width="38" height="38" alt=""><span>Interview Reviewer</span></span>
+        <div class="theme">
+            <button class="square" id="appearance" aria-label="Choose theme" aria-expanded="false" aria-controls="themes">
+                <svg class="icon sun" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg><svg class="icon moon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg><span role="tooltip">Theme</span>
+            </button>
+            <div class="popup" id="themes" hidden role="group" aria-label="Theme">
+                <button data-theme="dark"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg>Dark</button>
+                <button data-theme="light"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg>Light</button>
+                <button data-theme="system"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#system"/></svg>System</button>
+            </div>
+        </div>
+        <button class="square" id="menu" aria-controls="account" aria-label="Navigation" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#menu"/></svg></button>
+        <nav id="account" aria-label="Main">
+            <a href="/selection.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#new"/></svg>New interview</a>
+            <a href="/history.html"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#history"/></svg>My interviews</a>
+        </nav>
+    </div>
+</header>
+<main id="main" tabindex="-1">
+    <div class="intro">
+        <p class="eyebrow"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#done"/></svg>Interview briefing</p>
+        <h1>You’re ready to begin.</h1>
+        <p id="topics" class="lead" role="status">Loading your interview…</p>
+    </div>
+    <div class="panel brief">
+        <section>
+            <span class="tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#layers"/></svg></span>
+            <h2>Interview structure</h2>
+            <p id="format">Six theory questions and four code-reasoning questions. Work at your own pace.</p>
+        </section>
+        <section>
+            <span class="tile cyan"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#camera"/></svg></span>
+            <h2>Camera and voice</h2>
+            <p id="voiceNotice">Camera coaching stays on this device. Video is never saved or scored. Your browser may send question text or dictation to a speech service.</p>
+            <label id="narrationChoice" class="narration" hidden>
+                <input type="checkbox" id="autoRead" aria-describedby="voiceNotice" checked> Read each question aloud
+            </label>
+        </section>
+        <section>
+            <span class="tile good"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#cloud"/></svg></span>
+            <h2>Saving and resuming</h2>
+            <p>Drafts save automatically. Use <strong>Save and exit</strong> to return later through My interviews. Once you submit or skip, you can’t change that answer.</p>
+        </section>
+        <section>
+            <span class="tile warning"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chart"/></svg></span>
+            <h2>Scoring and feedback</h2>
+            <p>Skips earn zero. Once grading finishes, your score shows the percentage of possible points you earned.</p>
+            <div class="tags"><span class="easy">Easy · 5 pts</span><span class="medium">Medium · 10 pts</span><span class="hard">Hard · 15 pts</span></div>
+        </section>
+        <div class="actions">
+            <button class="primary" id="begin" disabled>Start interview <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></button>
+            <a class="btn ghost" href="/selection.html"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg> New setup</a>
+        </div>
+    </div>
+</main>
+<div id="toast" role="status"></div>
 </body>
-
 </html>

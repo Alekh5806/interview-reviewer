@@ -1,228 +1,109 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Interview setup | Interview Reviewer</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@500;700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --primary: #6366f1;
-            --primary-glow: rgba(99, 102, 241, 0.4);
-            --bg: #020617;
-            --card: rgba(15, 23, 42, 0.8);
-            --text: #f8fafc;
-            --text-dim: #94a3b8;
-            --border: rgba(255, 255, 255, 0.08);
-            --success: #10b981;
-            --accent: #818cf8;
-        }
-
-        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
-
-        body {
-            background: var(--bg);
-            color: var(--text);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 56px 20px 24px;
-            overflow-x: hidden;
-        }
-
-        /* --- MATRIX BACKGROUND --- */
-        #bgCanvas {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            z-index: -1;
-            opacity: 0.2;
-        }
-
-        .setup-container {
-            width: 100%;
-            max-width: 650px;
-            animation: slideUp 0.8s cubic-bezier(0.16, 1, 0.3, 1);
-            position: relative;
-            z-index: 10;
-        }
-
-        @keyframes slideUp {
-            from { opacity: 0; transform: translateY(30px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        .card {
-            background: var(--card);
-            border: 1px solid var(--border);
-            border-radius: 32px;
-            padding: 3rem;
-            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
-            backdrop-filter: blur(15px);
-        }
-
-        .header-group { margin-bottom: 2.5rem; }
-        h1 { font-size: 2.2rem; font-weight: 800; letter-spacing: -1.5px; margin-bottom: 0.5rem; }
-        .subtitle { color: var(--text-dim); font-size: 0.95rem; }
-
-        /* --- UPLOAD ZONE --- */
-        .upload-wrapper { margin-bottom: 2.5rem; }
-        .label-tag {
-            font-family: 'Fira Code';
-            font-size: 0.7rem;
-            font-weight: 700;
-            color: var(--accent);
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            margin-bottom: 12px;
-            display: block;
-        }
-
-        #uploadError {
-            display: none;
-            color: #fca5a5;
-            font-size: 0.85rem;
-            font-weight: 600;
-            margin-top: 12px;
-            line-height: 1.5;
-            overflow-wrap: anywhere;
-            font-family: 'Inter', sans-serif;
-        }
-
-
-        /* --- PERSONA CARDS --- */
-        .persona-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 1.2rem;
-            margin-bottom: 2.5rem;
-        }
-
-        .persona-card {
-            background: rgba(255,255,255,0.03);
-            border: 1px solid var(--border);
-            padding: 1.5rem;
-            border-radius: 20px;
-            cursor: pointer;
-            transition: 0.3s;
-            position: relative;
-        }
-
-        .persona-card:hover { border-color: var(--primary); transform: translateY(-3px); }
-        .persona-card.selected {
-            border-color: var(--primary);
-            background: rgba(99, 102, 241, 0.08);
-            box-shadow: 0 0 20px var(--primary-glow);
-        }
-
-        .p-name { display: block; font-weight: 800; font-size: 1rem; margin-bottom: 6px; }
-        .p-desc { display: block; font-size: 0.75rem; color: var(--text-dim); line-height: 1.4; }
-
-        /* --- BUTTONS --- */
-        .btn-start {
-            width: 100%; padding: 1.2rem;
-            background: var(--primary);
-            color: white;
-            border: none; border-radius: 18px;
-            font-weight: 800; font-size: 1.1rem;
-            cursor: pointer; transition: 0.4s;
-            opacity: 0.3; pointer-events: none;
-            display: flex; align-items: center; justify-content: center; gap: 12px;
-            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
-        }
-
-        .btn-start.ready { opacity: 1; pointer-events: auto; }
-        .btn-start:hover { transform: translateY(-2px); box-shadow: 0 15px 35px var(--primary-glow); filter: brightness(1.1); }
-
-        .loading-ring {
-            width: 20px; height: 20px; border: 3px solid rgba(255,255,255,0.3);
-            border-top-color: #fff; border-radius: 50%; display: none;
-            animation: spin 0.8s linear infinite;
-        }
-
-        @keyframes spin { to { transform: rotate(360deg); } }
-
-        .checkbox-container {
-            display: flex; align-items: center;
-            gap: 12px; margin-bottom: 2rem; cursor: pointer;
-        }
-
-        .checkbox-container input { width: 20px; height: 20px; accent-color: var(--primary); cursor: pointer; }
-        .checkbox-label { font-size: 0.85rem; color: var(--text-dim); font-weight: 500; }
-
-
-        .sign-out {
-            position: fixed; right: 12px; top: 8px; z-index: 1100;
-            padding: 6px 12px; color: white; background: #1e293b;
-            border: 1px solid #94a3b8; border-radius: 8px; cursor: pointer;
-        }
-        #skills, #importResume { background:#101b32; border:1px solid #54678d; border-radius:10px;
-            padding:13px; color:#f8fafc; font:inherit; }
-        #skills { width:100%; }
-        #importResume { cursor:pointer; font-size:.9rem; font-weight:600; }
-        #importStatus { color:#a5f3fc; line-height:1.5; }
-        .help { color:#bac7e0; font-size:.86rem; line-height:1.55; margin:8px 0 18px; }
-        .persona-card { color:inherit; text-align:left; }
-        .checkbox-container { margin-bottom:12px; }
-        #uploadError { margin:10px 0; }
-        @media(max-width:540px) { .card { padding:22px; } .persona-grid { grid-template-columns:1fr; } }
-    </style>
-</head>
-<body>
-
-    <canvas id="bgCanvas"></canvas>
-
-    <div class="setup-container">
-        <a href="/history.html" style="color:#c7d2fe;display:inline-block;margin:0 0 16px 8px">My interviews · Resume or view reports →</a>
-        <div class="card">
-            <div class="header-group">
-                <h1>Set up your <span style="color: #a5b4fc">interview</span></h1>
-                <p class="subtitle">Choose your topics for six theory and four code-reasoning questions.</p>
-            </div>
-
-            <form id="aiSetupForm">
-                <label class="checkbox-container" id="aiChoice">
-                    <input type="checkbox" id="useAI">
-                    <span class="checkbox-label">Use Gemini for open questions and feedback. I agree to send my selected skills, submitted answers and, if I import a resume, filtered technical lists to Gemini.</span>
-                </label>
-                <p class="help" id="modeHint"></p>
-                <label for="skills" class="label-tag">Practice topics</label>
-                <input type="text" id="skills" placeholder="Python, SQL, Java, Data structures" maxlength="820"
-                       aria-describedby="skillsHint" autocomplete="off">
-                <p id="skillsHint" class="help">Enter up to ten skills, separated by commas. Edit any suggestions before starting.</p>
-                <div class="upload-wrapper">
-                    <input id="fileInput" type="file" accept=".pdf,.docx" hidden>
-                    <button type="button" id="importResume">Suggest skills from a resume</button>
-                    <p class="help">Optional · PDF or DOCX, up to 5 MB. Remove contact information first.</p>
-                    <p id="importStatus" role="status"></p>
-                </div>
-                <div class="persona-wrapper" id="toneChoice" hidden>
-                    <span class="label-tag">Interviewer tone</span>
-                    <div class="persona-grid">
-                        <button type="button" class="persona-card selected" id="formalCard" aria-pressed="true">
-                            <span class="p-name">Formal / Pro</span>
-                            <span class="p-desc">Deep technical drilling. Strict corporate tone.</span>
-                        </button>
-                        <button type="button" class="persona-card" id="friendlyCard" aria-pressed="false">
-                            <span class="p-name">Friendly / Coach</span>
-                            <span class="p-desc">Encouraging dialogue. Focused on thought process.</span>
-                        </button>
-                    </div>
-                </div>
-
-                <div id="uploadError" role="alert"></div>
-
-                <button type="button" id="submitBtn" class="btn-start" disabled>
-                    <span id="btnLabel">Continue to instructions</span>
-                    <div class="loading-ring" id="btnLoader"></div>
-                </button>
-            </form>
-        </div>
-    </div>
-
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <title>New interview · Interview Reviewer</title>
+    <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+    <script src="/assets/theme.js"></script>
+    <link rel="stylesheet" href="/practice.css">
+    <link rel="stylesheet" href="/assets/start.css">
     <script type="module" src="/selection.js"></script>
+</head>
+<body class="selection">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+    <div class="bar">
+        <span class="brand"><img src="/assets/logo.svg" width="38" height="38" alt=""><span>Interview Reviewer</span></span>
+        <div class="theme">
+            <button class="square" id="appearance" aria-label="Choose theme" aria-expanded="false" aria-controls="themes">
+                <svg class="icon sun" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg><svg class="icon moon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg><span role="tooltip">Theme</span>
+            </button>
+            <div class="popup" id="themes" hidden role="group" aria-label="Theme">
+                <button data-theme="dark"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg>Dark</button>
+                <button data-theme="light"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg>Light</button>
+                <button data-theme="system"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#system"/></svg>System</button>
+            </div>
+        </div>
+        <button class="square" id="menu" aria-controls="account" aria-label="Navigation" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#menu"/></svg></button>
+        <nav id="account" aria-label="Main">
+            <a href="/selection.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#new"/></svg>New interview</a>
+            <a href="/history.html"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#history"/></svg>My interviews</a>
+        </nav>
+    </div>
+</header>
+<main id="main" tabindex="-1">
+    <div class="intro">
+        <h1>Let’s build your interview.</h1>
+        <p class="lead">Upload your resume to create a personalized practice session based on your skills, projects and experience.</p>
+    </div>
+    <form id="aiSetupForm" class="setup">
+        <div class="workspace">
+            <ol class="stepper" aria-label="Interview setup">
+                <li id="step1" aria-current="step"><span>01</span>Upload resume</li>
+                <li id="step2"><span>02</span>Review profile</li>
+                <li id="step3"><span>03</span>Generate interview</li>
+            </ol>
+            <section class="panel upload" id="uploadPane" aria-label="Resume upload">
+                <div class="drop" id="dropArea">
+                    <div class="paper" aria-hidden="true">
+                        <svg viewBox="0 0 144 112" fill="none">
+                            <rect x="27" y="22" width="70" height="84" rx="9" transform="rotate(-13 27 22)" fill="currentColor" fill-opacity=".17" stroke="currentColor" stroke-opacity=".5"/>
+                            <g transform="rotate(7 78 52)">
+                                <rect x="46" y="9" width="66" height="85" rx="10" class="sheet" stroke="currentColor" stroke-width="1.5"/>
+                                <circle cx="65" cy="30" r="9" fill="currentColor" opacity=".4"/>
+                                <path d="M82 27h18m-18 7h11M59 49h41m-41 10h36m-36 10h28m-28 10h16" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>
+                            </g>
+                        </svg>
+                        <span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#upload"/></svg></span>
+                    </div>
+                    <span class="tile good" id="uploaded" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#done"/></svg></span>
+                    <div class="file-details">
+                        <h2 id="fileName">Drop your resume here</h2>
+                        <p id="fileHelp" class="hint">Text-based PDF or DOCX · Up to 5 MB</p>
+                    </div>
+                    <input type="file" id="fileInput" accept=".pdf,.docx" hidden>
+                    <button type="button" id="importResume" disabled aria-describedby="fileHelp privacy"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#upload"/></svg>Browse files</button>
+                </div>
+                <p id="importStatus" role="status"></p>
+                <div id="profile" tabindex="-1" hidden>
+                    <h2>Review your profile</h2>
+                    <div id="skillGroup"><h3>Technical skills</h3><div id="skills" class="tags violet"></div></div>
+                    <div id="languageGroup"><h3>Languages</h3><div id="languages" class="tags cyan"></div></div>
+                    <div id="excerpts"><div id="evidence"></div></div>
+                </div>
+                <div class="privacy"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"/></svg><p id="privacy">Remove private details before uploading. The server extracts text and discards the file. You choose whether to share the extracted details with Gemini.</p></div>
+            </section>
+            <section class="panel generation" id="generation" tabindex="-1" hidden>
+                <span class="pulse" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                <div role="status"><h2 id="building"></h2></div>
+                <p>Preparing questions based on your experience. Keep this page open.</p>
+            </section>
+            <p id="uploadError" class="error" role="alert" tabindex="-1"></p>
+            <div id="localOption" hidden>
+                <p id="localHelp" class="hint">You can practice with ten short-answer questions from the local question bank. These match supported skills and won’t include personalized project questions or Gemini feedback.</p>
+                <button type="button" id="localBtn" aria-describedby="localHelp">Start local practice</button>
+            </div>
+        </div>
+        <aside class="panel summary" aria-label="Interview summary">
+            <h2><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#layers"/></svg>Interview summary</h2>
+            <div class="total"><strong class="mono">10</strong> questions</div>
+            <div class="segments" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <dl>
+                <div><dt><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#book"/></svg>Theory</dt><dd>6</dd></div>
+                <div><dt><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#code"/></svg>Code reasoning</dt><dd>4</dd></div>
+                <div><dt><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#clock"/></svg>Pace</dt><dd>Self-paced</dd></div>
+            </dl>
+            <div id="topicGroup" hidden><h3>Resume topics</h3><div id="topics" class="tags violet"></div></div>
+            <p id="modeHint" class="hint"></p>
+            <label id="aiChoice" class="choice" hidden>
+                <input type="checkbox" id="useAI">
+                I agree to share these topics, resume excerpts and submitted answers with Gemini for questions and feedback.
+            </label>
+            <button type="submit" class="primary wide" id="submitBtn" disabled>Build my interview <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></button>
+        </aside>
+    </form>
+</main>
+<div id="toast" role="status"></div>
 </body>
 </html>

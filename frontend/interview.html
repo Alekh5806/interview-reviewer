@@ -1,607 +1,121 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neural Session | MockPrep Pro</title>
-
-
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Fira+Code:wght@500;700&display=swap"
-        rel="stylesheet">
-
-    <style>
-        :root {
-            --primary: #6366f1;
-            --primary-glow: rgba(99, 102, 241, 0.6);
-            --bg-dark: #070b14;
-            --glass: rgba(15, 23, 42, 0.6);
-            --glass-border: rgba(255, 255, 255, 0.1);
-            --text-main: #f8fafc;
-            --text-dim: #94a3b8;
-            --danger: #ef4444;
-            --success: #10b981;
-            --warn: #f59e0b;
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            background-color: var(--bg-dark);
-            color: var(--text-main);
-            height: 100vh;
-            display: flex;
-            overflow: hidden;
-            font-family: 'Inter', sans-serif;
-        }
-
-        /* --- MATRIX BACKGROUND --- */
-        #codeCanvas {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            z-index: -1;
-            opacity: 0.15;
-        }
-
-        /* --- LAYOUT --- */
-        .layout-grid {
-            display: grid;
-            grid-template-columns: 350px 1fr;
-            width: 100%;
-            height: 100%;
-        }
-
-        /* --- SIDEBAR --- */
-        .sidebar {
-            background: var(--glass);
-            border-right: 1px solid var(--glass-border);
-            backdrop-filter: blur(20px);
-            padding: 2rem;
-            display: flex;
-            flex-direction: column;
-            gap: 2rem;
-            z-index: 10;
-        }
-
-        .brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            font-family: 'Fira Code', monospace;
-            font-weight: 700;
-            color: var(--primary);
-            font-size: 0.9rem;
-            letter-spacing: 1px;
-        }
-
-        .pulse-dot {
-            width: 8px;
-            height: 8px;
-            background: var(--primary);
-            border-radius: 50%;
-            box-shadow: 0 0 10px var(--primary);
-            animation: dotPulse 2s infinite;
-        }
-
-        /* --- CAMERA HUD --- */
-        .cam-container {
-            position: relative;
-            width: 100%;
-            aspect-ratio: 4/3;
-            border-radius: 12px;
-            overflow: hidden;
-            border: 1px solid var(--glass-border);
-            background: #000;
-            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
-            transition: border 0.2s;
-        }
-
-        /* Strict Mode Error State */
-        .cam-container.error-border {
-            border: 2px solid var(--danger);
-            box-shadow: 0 0 20px rgba(239, 68, 68, 0.5);
-        }
-
-        #videoFeed {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            transform: scaleX(-1);
-            opacity: 0.85;
-        }
-
-        /* Guides hidden for professional look but kept structure */
-        .face-guide,
-        .grid-line,
-        .grid-v,
-        .grid-h {
-            display: none !important;
-        }
-
-        .hud-top {
-            position: absolute;
-            top: 12px;
-            left: 12px;
-            right: 12px;
-            display: flex;
-            justify-content: space-between;
-        }
-
-        .hud-badge {
-            background: rgba(0, 0, 0, 0.8);
-            border: 1px solid var(--glass-border);
-            padding: 4px 8px;
-            border-radius: 4px;
-            font-family: 'Fira Code', monospace;
-            font-size: 0.65rem;
-            color: var(--primary);
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .rec-dot {
-            width: 6px;
-            height: 6px;
-            background: var(--danger);
-            border-radius: 50%;
-            animation: blink 1s infinite;
-        }
-
-        .hud-bottom {
-            position: absolute;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            background: linear-gradient(to top, #000, transparent);
-            padding: 10px;
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-end;
-        }
-
-        .metric-label {
-            font-size: 0.6rem;
-            color: var(--text-dim);
-            font-family: 'Fira Code';
-            margin-bottom: 2px;
-        }
-
-        .metric-val {
-            font-family: 'Fira Code';
-            font-size: 0.85rem;
-            color: var(--success);
-            font-weight: 700;
-        }
-
-        .metric-val.warn {
-            color: var(--danger);
-            animation: shake 0.5s;
-        }
-
-        .metric-val.search {
-            color: var(--warn);
-        }
-
-        .context-box {
-            margin-top: auto;
-            border-top: 1px solid var(--glass-border);
-            padding-top: 1.5rem;
-        }
-
-        .context-title {
-            font-family: 'Fira Code';
-            font-size: 0.7rem;
-            color: var(--text-dim);
-            margin-bottom: 10px;
-        }
-
-        .skill-tags {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-        }
-
-        .tag {
-            font-family: 'Fira Code';
-            font-size: 0.7rem;
-            background: rgba(99, 102, 241, 0.1);
-            color: var(--primary);
-            padding: 4px 8px;
-            border-radius: 4px;
-            border: 1px solid rgba(99, 102, 241, 0.2);
-        }
-
-        /* --- MAIN STAGE --- */
-        .main-stage {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 4rem;
-            position: relative;
-        }
-
-        .top-info {
-            position: absolute;
-            top: 2rem;
-            width: 100%;
-            padding: 0 4rem;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .phase-badge {
-            font-family: 'Fira Code';
-            background: var(--glass);
-            border: 1px solid var(--glass-border);
-            padding: 8px 16px;
-            border-radius: 100px;
-            font-size: 0.8rem;
-            color: var(--text-dim);
-        }
-
-        .timer {
-            font-family: 'Fira Code';
-            font-size: 1.2rem;
-            color: var(--primary);
-            font-weight: 700;
-        }
-
-        .q-wrapper {
-            max-width: 900px;
-            text-align: center;
-            min-height: 150px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            margin-bottom: 2rem;
-        }
-
-        .q-text {
-            font-size: 2.5rem;
-            font-weight: 800;
-            letter-spacing: -1px;
-            background: linear-gradient(to right, #fff, var(--text-dim));
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            line-height: 1.2;
-        }
-
-        .vis-pill {
-            width: 120px;
-            height: 36px;
-            background: rgba(0, 0, 0, 0.3);
-            border: 1px solid var(--glass-border);
-            border-radius: 100px;
-            margin-bottom: 2rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            backdrop-filter: blur(5px);
-        }
-
-        canvas#waveCanvas {
-            width: 100%;
-            height: 100%;
-            opacity: 0.8;
-        }
-
-        .input-glass {
-            width: 100%;
-            max-width: 900px;
-            height: 200px;
-            background: var(--glass);
-            border: 1px solid var(--glass-border);
-            border-radius: 16px;
-            padding: 2rem;
-            backdrop-filter: blur(20px);
-            position: relative;
-            transition: 0.3s;
-        }
-
-        .input-glass:focus-within {
-            border-color: var(--primary);
-            box-shadow: 0 0 30px rgba(99, 102, 241, 0.1);
-        }
-
-        textarea {
-            width: 100%;
-            height: 100%;
-            background: transparent;
-            border: none;
-            color: var(--text-main);
-            font-size: 1.2rem;
-            font-family: 'Inter', sans-serif;
-            resize: none;
-            outline: none;
-            line-height: 1.6;
-        }
-
-        textarea::placeholder {
-            color: rgba(148, 163, 184, 0.5);
-        }
-
-        /* Toast Alert */
-        .toast {
-            position: absolute;
-            bottom: 120px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: rgba(239, 68, 68, 0.9);
-            border: 1px solid var(--danger);
-            color: #fff;
-            padding: 10px 20px;
-            border-radius: 8px;
-            font-family: 'Fira Code';
-            font-size: 0.9rem;
-            display: none;
-            align-items: center;
-            gap: 8px;
-            backdrop-filter: blur(10px);
-            z-index: 50;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-        }
-
-        .controls {
-            margin-top: 2rem;
-            width: 100%;
-            max-width: 900px;
-            display: grid;
-            grid-template-columns: 1fr auto 1fr;
-            align-items: center;
-            gap: 2rem;
-        }
-
-        .btn-ghost {
-            background: transparent;
-            border: 1px solid var(--glass-border);
-            color: var(--text-dim);
-            padding: 1rem 2rem;
-            border-radius: 8px;
-            font-family: 'Fira Code';
-            cursor: pointer;
-            transition: 0.3s;
-        }
-
-        .btn-ghost:hover {
-            border-color: var(--text-main);
-            color: var(--text-main);
-        }
-
-        .btn-primary {
-            background: var(--primary);
-            color: white;
-            border: none;
-            padding: 1rem 3rem;
-            border-radius: 8px;
-            font-weight: 700;
-            font-family: 'Inter';
-            cursor: pointer;
-            transition: 0.3s;
-            box-shadow: 0 0 20px rgba(99, 102, 241, 0.4);
-        }
-
-        .btn-primary:hover {
-            transform: scale(1.05);
-            box-shadow: 0 0 40px rgba(99, 102, 241, 0.6);
-        }
-
-        .btn-primary:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-            transform: none;
-            box-shadow: none;
-            filter: grayscale(1);
-        }
-
-        .mic-container {
-            position: relative;
-            width: 80px;
-            height: 80px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
-
-        .mic-btn {
-            width: 70px;
-            height: 70px;
-            border-radius: 50%;
-            background: var(--bg-dark);
-            border: 2px solid var(--glass-border);
-            color: var(--text-main);
-            cursor: pointer;
-            transition: 0.3s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            z-index: 2;
-        }
-
-        .mic-btn:hover {
-            border-color: var(--primary);
-            color: var(--primary);
-            transform: scale(1.1);
-        }
-
-        .mic-btn.active {
-            border-color: var(--danger);
-            color: var(--danger);
-            animation: ripple 1.5s infinite;
-        }
-
-        .mic-btn svg {
-            width: 30px;
-            height: 30px;
-        }
-
-        @keyframes dotPulse {
-
-            0%,
-            100% {
-                opacity: 1;
-            }
-
-            50% {
-                opacity: 0.3;
-            }
-        }
-
-        @keyframes blink {
-
-            0%,
-            100% {
-                opacity: 1;
-            }
-
-            50% {
-                opacity: 0;
-            }
-        }
-
-        @keyframes ripple {
-            0% {
-                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
-            }
-
-            70% {
-                box-shadow: 0 0 0 15px transparent;
-            }
-
-            100% {
-                box-shadow: 0 0 0 0 transparent;
-            }
-        }
-
-        @keyframes shake {
-
-            0%,
-            100% {
-                transform: translateX(0);
-            }
-
-            25% {
-                transform: translateX(-2px);
-            }
-
-            75% {
-                transform: translateX(2px);
-            }
-        }
-
-        .sign-out {
-            position: fixed; right: 12px; top: 8px; z-index: 1100;
-            padding: 6px 12px; color: white; background: #1e293b;
-            border: 1px solid #94a3b8; border-radius: 8px; cursor: pointer;
-        }
-        .save-bar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; width:100%;
-                    max-width:900px; color:#c7d2fe; font-size:14px; margin:12px 0; }
-        .save-bar a { color:#e0e7ff; margin-left:auto; }
-        .save-bar button { background:#4338ca; border:0; border-radius:6px; padding:6px 12px; color:white; cursor:pointer; }
-        .main-stage { overflow-y:auto; min-height:0; justify-content:safe center; }
-        .main-stage > * { flex-shrink:0; }
-        @media (max-width: 950px) {
-            body { height:auto; min-height:100vh; overflow:auto; }
-            .layout-grid { display:flex; flex-direction:column; }
-            .sidebar { order:2; align-items:center; padding:1rem; }
-            .cam-container { max-width:300px; }
-            .main-stage { padding:6rem 1rem 2rem; }
-            .top-info { padding:0 1rem; top:3rem; }
-            .q-text { font-size:1.6rem; }
-            .btn-primary, .btn-ghost { padding:.8rem .25rem; font-size:.75rem; overflow-wrap:anywhere; }
-        }
-    </style>
-</head>
-
-<body>
-
-    <canvas id="codeCanvas"></canvas>
-
-    <div class="layout-grid">
-        <aside class="sidebar">
-            <div class="brand">
-                <div class="pulse-dot"></div> MOCKPREP.PRO
-            </div>
-            <div class="cam-container" id="camBox">
-                <video id="videoFeed" autoplay muted></video>
-                <canvas id="procCtx" style="display:none;"></canvas>
-                <div class="hud-top">
-                    <div class="hud-badge">
-                        <div class="rec-dot" id="recDot"></div> REC
-                    </div>
-                    <div class="hud-badge" id="lightBadge">LUX: OK</div>
-                </div>
-                <div class="hud-bottom">
-                    <div>
-                        <div class="metric-label">STATUS</div>
-                        <div class="metric-val" id="postureVal">CALIBRATING</div>
-                    </div>
-                    <div style="text-align:right;">
-                        <div class="metric-label">CENTERING</div>
-                        <div class="metric-val" id="subjectVal">--</div>
-                    </div>
-                </div>
-            </div>
-            <div class="context-box">
-                <div class="context-title">DETECTED SKILLS</div>
-                <div class="skill-tags" id="skillContainer">Loading...</div>
-            </div>
-        </aside>
-
-        <main class="main-stage">
-            <div class="top-info">
-                <div class="phase-badge" id="qCount">INIT_SEQUENCE</div>
-                <div class="timer" id="timer">00:00</div>
-            </div>
-
-            <div class="q-wrapper">
-                <p id="questionInfo" style="font-size:.9rem;color:#c7d2fe;margin-bottom:12px"></p>
-                <h1 class="q-text" id="qDisplay">Initializing Neural Interface...</h1>
-            </div>
-
-            <div class="vis-pill"><canvas id="waveCanvas"></canvas></div>
-
-            <div class="input-glass">
-                <textarea id="ansInput" aria-label="Your answer" maxlength="10000" readonly placeholder="Type your answer or use the microphone"></textarea>
-                <div class="toast" id="alertBox">⚠️ ALERT</div>
-            </div>
-
-            <div class="save-bar">
-                <span id="saveState" role="status" aria-live="polite">Loading interview…</span>
-                <button id="retrySave" hidden>Retry</button>
-                <a href="/history.html" id="pause">Save and exit</a>
-            </div>
-            <div class="controls">
-                <button type="button" class="btn-ghost" id="skipBtn">SKIP_SEGMENT</button>
-
-                <div class="mic-container">
-                    <button type="button" class="mic-btn" id="micBtn">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-                            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                        </svg>
-                    </button>
-                </div>
-
-                <button type="button" class="btn-primary" id="submitBtn">COMMIT
-                    RESPONSE</button>
-            </div>
-        </main>
-    </div>
-
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <title>Interview studio · Interview Reviewer</title>
+    <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+    <script src="/assets/theme.js"></script>
+    <link rel="stylesheet" href="/practice.css">
+    <link rel="stylesheet" href="/assets/studio.css">
     <script type="module" src="/interview.js"></script>
+</head>
+<body class="interview">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+    <div class="bar">
+        <span class="brand"><img src="/assets/logo.svg" width="38" height="38" alt=""><span>Interview Reviewer</span></span>
+        <div class="question-progress">
+            <strong id="qCount" role="status">Preparing interview…</strong>
+            <progress id="progress" max="10" value="0" aria-label="Questions completed"></progress>
+        </div>
+        <div class="save-line"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#cloud"/></svg><span id="saveState" role="status"></span></div>
+        <button id="pause" disabled><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#save"/></svg>Save and exit</button>
+        <div class="theme">
+            <button class="square" id="appearance" aria-label="Choose theme" aria-expanded="false" aria-controls="themes">
+                <svg class="icon sun" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg><svg class="icon moon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg><span role="tooltip">Theme</span>
+            </button>
+            <div class="popup" id="themes" hidden role="group" aria-label="Theme">
+                <button data-theme="dark"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg>Dark</button>
+                <button data-theme="light"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg>Light</button>
+                <button data-theme="system"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#system"/></svg>System</button>
+            </div>
+        </div>
+        <button class="square" id="menu" aria-controls="account" aria-label="Navigation" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#menu"/></svg></button>
+        <nav id="account" aria-label="Main">
+        </nav>
+    </div>
+</header>
+<main id="main" tabindex="-1">
+    <div class="desk">
+        <section class="question">
+            <p id="origin" class="eyebrow"></p>
+            <div class="question-head">
+                <div class="tags" id="questionInfo"></div>
+                <div class="reading-controls">
+                    <label class="narration"><input type="checkbox" id="autoRead" aria-describedby="mediaHelp" checked disabled> Auto-read</label>
+                    <button id="read" class="ghost" aria-describedby="mediaHelp" disabled>Read aloud</button>
+                </div>
+            </div>
+            <p id="readStatus" class="hint" role="status"></p>
+            <h1 id="qDisplay" tabindex="-1" aria-describedby="qCount questionInfo">Loading your interview…</h1>
+            <div id="codePanel" hidden>
+                <div class="snippet-head">
+                    <span id="codeLanguage"></span>
+                    <button id="copy" class="ghost" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg> Copy code</button>
+                </div>
+                <div id="codeSamples"></div>
+            </div>
+        </section>
+        <section class="editor" aria-labelledby="answerLabel">
+            <div class="editor-head">
+                <label id="answerLabel" for="ansInput">Your answer</label>
+                <button id="micBtn" aria-describedby="mediaHelp" disabled>Dictate in English</button>
+            </div>
+            <div class="voice"><span class="pulse" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><p id="micStatus" role="status"></p></div>
+            <div class="writing">
+                <textarea id="ansInput" maxlength="10000" rows="7" spellcheck="false" autocapitalize="off"
+                    aria-describedby="answerHint length" placeholder="Write your answer here…" readonly></textarea>
+                <div class="under">
+                    <small id="answerHint"></small>
+                    <small class="mono" id="length">0 / 10,000</small>
+                </div>
+            </div>
+            <div class="recovery">
+                <p id="saveError" class="error" role="alert"></p>
+                <button id="retrySave" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#replace"/></svg>Retry</button>
+            </div>
+            <div class="actions">
+                <button class="primary" id="submitBtn" disabled>Submit answer <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></button>
+                <button class="ghost" id="skipBtn" disabled><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#skip"/></svg> Skip question</button>
+            </div>
+            <p class="hint final-note">Submitted answers are final. Skipped questions earn zero.</p>
+        </section>
+        <p id="mediaHelp" class="hint"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"/></svg>Your browser may send audio or question text to a speech service. Review dictated text before submitting.</p>
+    </div>
+    <aside class="panel tools" id="coach" tabindex="-1">
+        <h2><button id="coachToggle" aria-expanded="true" aria-controls="cameraPanel">
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#camera"/></svg>Camera coach <span class="badge" id="live">Off</span><svg class="icon chevron" aria-hidden="true"><use href="/assets/icons.svg#down"/></svg>
+        </button></h2>
+        <div id="cameraPanel">
+            <div id="frame">
+                <div class="camera-empty" id="cameraEmpty">
+                    <svg aria-hidden="true" viewBox="0 0 92 74" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                        <circle cx="46" cy="37" r="35" opacity=".12"/>
+                        <circle cx="46" cy="37" r="28" fill="currentColor" fill-opacity=".07" stroke-opacity=".2"/>
+                        <rect x="27" y="24" width="29" height="26" rx="6"/>
+                        <path d="m56 32 11-6v22l-11-6M32 31h6" stroke-linecap="round"/>
+                        <path d="m31 18 32 38" stroke="#11172a" stroke-width="6"/>
+                        <path d="m30 17 32 38" stroke-linecap="round"/>
+                    </svg>
+                    <p>Camera is off</p>
+                </div>
+                <video id="videoFeed" playsinline muted hidden aria-label="Your mirrored camera preview"></video>
+                <div class="guides" aria-hidden="true"></div>
+            </div>
+            <button id="camera" class="wide" aria-describedby="cameraHelp" disabled>Enable camera</button>
+            <p id="cameraStatus" role="status"></p>
+            <dl aria-label="Live guidance">
+                <div><dt><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#face"/></svg>Faces in view</dt><dd id="faceCheck">—</dd></div>
+                <div><dt><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#position"/></svg>Position</dt><dd id="framingCheck">—</dd></div>
+                <div><dt><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#eye"/></svg>Eyes</dt><dd id="eyeCheck">—</dd></div>
+            </dl>
+            <p id="prompt" role="status"></p>
+            <button id="challenge" class="wide" disabled><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#target"/></svg>Try a movement check</button>
+            <p class="hint" id="cameraHelp"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#lock"/></svg>Optional, on-device coaching. Video stays here and is never saved or scored. These cues can’t verify identity or alertness.</p>
+        </div>
+    </aside>
+</main>
+<div id="toast" role="status"></div>
 </body>
-
 </html>

@@ -1,7 +1,9 @@
+import { action } from './ui.js';
+
 // The server owns identity. Tab storage holds only disposable interview UI state.
 let csrfToken;
 const keys = ['candidate_skills', 'session_persona', 'active_questions', 'active_index',
-    'candidate_id', 'isLoggedIn', 'enrollment'];
+    'candidate_id', 'isLoggedIn', 'enrollment', 'reviewer_auto_read'];
 
 function resetTab() {
     keys.forEach(key => sessionStorage.removeItem(key));
@@ -12,7 +14,28 @@ function leave() {
     location.replace('/login.html');
 }
 
-export async function api(path, payload, method = 'POST') {
+// Only XHR exposes the point at which a file has finished uploading.
+function sendFile(path, options, signal, onUploaded) {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open(options.method, '/api/' + path);
+        xhr.setRequestHeader('X-CSRF-Token', options.headers['X-CSRF-Token']);
+        xhr.upload.onload = onUploaded;
+        xhr.onload = () => {
+            if (xhr.status < 200 || xhr.status > 599) return reject(new Error('Invalid response'));
+            const content = [204, 205, 304].includes(xhr.status) ? null : xhr.responseText;
+            resolve(new Response(content, {
+                status: xhr.status, headers: { 'Content-Type': xhr.getResponseHeader('Content-Type') || '' }
+            }));
+        };
+        xhr.onerror = () => reject(new Error('Network failure'));
+        xhr.onabort = () => reject(new DOMException('Timed out', 'AbortError'));
+        signal.addEventListener('abort', () => xhr.abort(), { once: true });
+        xhr.send(options.body);
+    });
+}
+
+export async function api(path, payload, method = 'POST', onUploaded) {
     const options = { credentials: 'same-origin', cache: 'no-store', headers: {} };
     if (payload !== undefined) {
         options.method = method;
@@ -25,11 +48,16 @@ export async function api(path, payload, method = 'POST') {
         }
     }
     const controller = new AbortController();
-    const timeout = path.endsWith('/start') || path.endsWith('/grade') || path === 'parse-resume' ? 50000 : 15000;
+    const timeout = path.endsWith('/start') || path.endsWith('/grade') || path === 'parse-resume' || path === 'attempts' ? 50000 : 15000;
     const timer = setTimeout(() => controller.abort(), timeout);
     let response;
     try {
-        response = await fetch('/api/' + path, { ...options, signal: controller.signal });
+        response = onUploaded && payload instanceof FormData && typeof XMLHttpRequest !== 'undefined'
+            ? await sendFile(path, options, controller.signal, onUploaded)
+            : await fetch('/api/' + path, { ...options, signal: controller.signal });
+    } catch (error) {
+        throw new Error(error.name === 'AbortError' ? 'Request timed out. Please retry.' :
+            'Connection lost. Check your network and retry.');
     } finally {
         clearTimeout(timer);
     }
@@ -37,10 +65,14 @@ export async function api(path, payload, method = 'POST') {
     if (!response.headers.get('Content-Type')?.includes('application/json')) {
         throw new Error('Unexpected server response. Please retry.');
     }
-    const result = await response.json();
+    const result = await response.json().catch(() => null);
+    if (!result) throw new Error('The server returned an unreadable response. Please retry.');
     if (!response.ok || !result.success) {
         if (result.code === 'csrf_failed') leave();
-        throw new Error(result.message || 'Request failed. Please retry.');
+        const error = new Error(result.message || 'Request failed. Please retry.');
+        error.status = response.status;
+        error.code = result.code;
+        throw error;
     }
     return result.data;
 }
@@ -60,7 +92,9 @@ export async function startPage(login = false) {
         state = await api('session');
     } catch (error) {
         const message = document.createElement('p');
-        message.textContent = 'Session unavailable. Reload to retry.';
+        message.className = 'error';
+        message.setAttribute('role', 'alert');
+        message.textContent = 'Session unavailable. Reload the page to retry.';
         document.body.replaceChildren(message);
         throw error;
     }
@@ -84,7 +118,7 @@ export async function startPage(login = false) {
     }
     const logout = document.createElement('button');
     logout.type = 'button';
-    logout.textContent = 'Sign out';
+    action(logout, 'Sign out', 'exit');
     logout.className = 'sign-out';
     logout.addEventListener('click', async () => {
         logout.disabled = true;
@@ -101,7 +135,7 @@ export async function startPage(login = false) {
             logout.disabled = false;
         }
     });
-    document.body.append(logout);
+    document.getElementById('account').append(logout);
     window.addEventListener('storage', event => {
         if (event.key === 'reviewer_logout') leave();
     });

@@ -1,51 +1,37 @@
-import { attemptId, startPage } from './api.js';
+import { action, bindAutoRead } from './ui.js';
+import { api, attemptId, startPage } from './api.js';
 
 await startPage();
 const id = attemptId();
-document.querySelector('.btn-begin').addEventListener('click', start);
-// --- TYPEWRITER ENGINE ---
-const phrases = [
-    "Review session directives.",
-    "Initialize audio-visual hardware.",
-    "Prepare for high-pressure simulation.",
-    "Neural interface ready for input."
-];
-let pIdx = 0, cIdx = 0, isDel = false;
-const twEl = document.getElementById('typewriter');
+const button = document.getElementById('begin');
+const topics = document.getElementById('topics');
 
-function type() {
-    const curr = phrases[pIdx];
-    twEl.innerText = isDel ? curr.substring(0, cIdx--) : curr.substring(0, cIdx++);
-    let speed = isDel ? 40 : 70;
-    if (!isDel && cIdx === curr.length + 1) { speed = 2000; isDel = true; }
-    else if (isDel && cIdx === 0) { isDel = false; pIdx = (pIdx + 1) % phrases.length; speed = 500; }
-    setTimeout(type, speed);
+const narration = document.getElementById('autoRead');
+if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+    bindAutoRead(narration);
+    document.getElementById('narrationChoice').hidden = false;
 }
 
-function start() {
-    location.assign('/interview.html?id=' + id);
-}
-
-// --- MATRIX ENGINE ---
-const canvas = document.getElementById('codeCanvas');
-const ctx = canvas.getContext('2d');
-function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
-window.addEventListener('resize', resize);
-resize();
-
-const chars = "01".split("");
-const drops = Array(Math.floor(canvas.width / 16)).fill(1);
-
-function draw() {
-    ctx.fillStyle = "rgba(7, 11, 20, 0.15)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#334155";
-    ctx.font = "16px 'Fira Code'";
-    for (let i = 0; i < drops.length; i++) {
-        ctx.fillText(chars[Math.floor(Math.random() * chars.length)], i * 16, drops[i] * 16);
-        if (drops[i] * 16 > canvas.height && Math.random() > 0.985) drops[i] = 0;
-        drops[i]++;
+async function prepare() {
+    button.disabled = true;
+    try {
+        const attempt = await api('attempts/' + id);
+        if (attempt.submittedAt) return location.replace('/result.html?id=' + id);
+        if (attempt.status === 'abandoned') return location.replace('/history.html');
+        topics.textContent = attempt.skills.join(' · ');
+        const active = attempt.status === 'active';
+        action(button, active ? 'Resume interview' : 'Start interview', 'arrow', true);
+        const mode = attempt.useAI && (!active || attempt.questionSource === 'gemini');
+        document.getElementById('format').textContent += mode ?
+            ' Explain your reasoning. Gemini receives your submitted answers for feedback.' :
+            ' Give just the requested term, formula or output. Local grading checks accepted short answers.';
+        button.onclick = () => location.assign('/interview.html?id=' + id);
+    } catch (error) {
+        topics.textContent = error.message;
+        button.textContent = 'Retry loading';
+        button.onclick = prepare;
+    } finally {
+        button.disabled = false;
     }
 }
-setInterval(draw, 33);
-type();
+await prepare();

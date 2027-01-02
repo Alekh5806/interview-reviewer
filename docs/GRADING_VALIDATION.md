@@ -34,8 +34,8 @@ Proposed pilot threshold for owner approval — at least 23 of 24 criterion deci
 
 ## 4. Exercise the user flow
 
-- Start offline with manual skills. Check six theory and four code-reasoning questions. Verify a general topic label for unsupported skills and check a local term, an incorrect response, and an explicit skip.
-- With staging consent, import a synthetic resume and edit its skills. Confirm selected topics, open questions, saved drafts, and rubric feedback. Check the generated questions for factual accuracy and distinct concepts.
+- Start offline with a synthetic résumé listing Python or SQL. Check six theory and four code-reasoning questions. Verify that unsupported uploads receive an explanation and check a local term, an incorrect response, and an explicit skip.
+- With staging consent, import a synthetic résumé and inspect the extracted projects and languages. Confirm project-specific prompts, open questions, saved drafts, and rubric feedback. Check the generated questions for factual accuracy and distinct concepts.
 - Simulate provider unavailability with a test double. Ensure answers remain visible, pending and failed counts are correct, the percentage is withheld and retry cannot change saved answers. Reopen history in a new session.
 - Compare the screen and print preview for long answers and code. Recalculate earned points from the saved checks and each maximum. Ten skips must yield 0%. Ten unavailable answers must yield no percentage.
 - Record the responsible reviewer, decision, date and any follow-up actions before enabling pilot access.

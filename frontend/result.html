@@ -1,321 +1,107 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neural Audit | Final Report</title>
-
-
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&family=Fira+Code:wght@500;700&display=swap"
-        rel="stylesheet">
-
-    <style>
-        :root {
-            --primary: #6366f1;
-            --bg: #020617;
-            --glass: rgba(15, 23, 42, 0.8);
-            --glass-thick: rgba(10, 15, 30, 0.98);
-            --success: #10b981;
-            --warning: #f59e0b;
-            --danger: #f43f5e;
-            --text-main: #f8fafc;
-            --text-dim: #94a3b8;
-            --border: rgba(255, 255, 255, 0.08);
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: 'Inter', sans-serif;
-        }
-
-        body {
-            background-color: var(--bg);
-            color: var(--text-main);
-            line-height: 1.6;
-            min-height: 100vh;
-            overflow-x: hidden;
-            padding-bottom: 120px;
-        }
-
-        #matrixBg {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            z-index: -1;
-            opacity: 0.15;
-        }
-
-        .container {
-            max-width: 1000px;
-            /* Reduced slightly for better PDF fit */
-            margin: 0 auto;
-            padding: 40px 20px;
-            z-index: 1;
-            position: relative;
-        }
-
-        /* METRICS SECTION */
-        .hero-section {
-            display: grid;
-            grid-template-columns: 300px 1fr;
-            gap: 2rem;
-            margin-bottom: 4rem;
-        }
-
-        .overall-card {
-            background: var(--glass-thick);
-            border: 2px solid var(--border);
-            border-radius: 24px;
-            padding: 2rem;
-            text-align: center;
-            box-shadow: 0 0 50px rgba(0, 0, 0, 0.5);
-        }
-
-        .score-display {
-            font-size: 4rem;
-            font-weight: 800;
-            color: #fff;
-            margin-bottom: 0.5rem;
-            letter-spacing: -3px;
-        }
-
-        .audit-status {
-            font-family: 'Fira Code';
-            font-size: 0.75rem;
-            padding: 6px 16px;
-            border-radius: 100px;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            display: inline-block;
-        }
-
-        .metrics-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 1rem;
-        }
-
-        .metric-card {
-            background: var(--glass);
-            border: 1px solid var(--border);
-            padding: 1.5rem;
-            border-radius: 20px;
-            backdrop-filter: blur(10px);
-        }
-
-        .m-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-end;
-            margin-bottom: 10px;
-        }
-
-        .m-label {
-            font-size: 0.65rem;
-            font-weight: 800;
-            color: var(--text-dim);
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-
-        .m-pct {
-            font-family: 'Fira Code';
-            font-weight: 700;
-            font-size: 1.1rem;
-        }
-
-        .m-track {
-            width: 100%;
-            height: 6px;
-            background: rgba(255, 255, 255, 0.05);
-            border-radius: 10px;
-            overflow: hidden;
-        }
-
-        .m-fill {
-            height: 100%;
-            width: 0%;
-            border-radius: 10px;
-            transition: width 2s cubic-bezier(0.19, 1, 0.22, 1);
-        }
-
-        /* AUDIT CARDS - PAGE BREAK SAFE */
-        .audit-card {
-            background: var(--glass-thick);
-            border: 1px solid var(--border);
-            border-radius: 20px;
-            padding: 2rem;
-            margin-bottom: 2rem;
-            page-break-inside: avoid;
-            /* CRITICAL FOR PDF */
-            break-inside: avoid;
-            /* CRITICAL FOR PDF */
-        }
-
-        .audit-id {
-            font-family: 'Fira Code';
-            color: var(--primary);
-            font-size: 0.8rem;
-            margin-bottom: 1rem;
-            display: block;
-        }
-
-        .question-text {
-            font-size: 1.2rem;
-            font-weight: 700;
-            margin-bottom: 1.5rem;
-            border-left: 4px solid var(--primary);
-            padding-left: 15px;
-            color: #fff;
-        }
-
-        .compare-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 1.5rem;
-            margin-bottom: 1.5rem;
-        }
-
-        .box {
-            padding: 1.2rem;
-            border-radius: 12px;
-            border: 1px solid var(--border);
-            background: rgba(0, 0, 0, 0.2);
-            position: relative;
-        }
-
-        .box-label {
-            position: absolute;
-            top: -9px;
-            left: 12px;
-            background: #0a0f1e;
-            padding: 0 8px;
-            font-size: 0.55rem;
-            font-weight: 800;
-            color: var(--text-dim);
-            text-transform: uppercase;
-        }
-
-        .box.user {
-            border-color: var(--primary);
-        }
-
-        .box.neural {
-            border-color: var(--success);
-        }
-
-        .content {
-            font-size: 0.9rem;
-            color: #cbd5e1;
-            line-height: 1.6;
-            white-space: pre-wrap;
-        }
-
-        /* NAVIGATION DOCK */
-        .nav-dock {
-            position: fixed;
-            bottom: 30px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: var(--glass-thick);
-            border: 1px solid var(--primary);
-            padding: 12px 30px;
-            border-radius: 100px;
-            display: flex;
-            gap: 20px;
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
-            z-index: 1000;
-        }
-
-        .dock-btn {
-            background: none;
-            border: none;
-            color: #fff;
-            font-weight: 700;
-            font-size: 0.8rem;
-            text-transform: uppercase;
-            cursor: pointer;
-            transition: 0.3s;
-        }
-
-        .dock-btn:hover {
-            color: var(--primary);
-            text-shadow: 0 0 10px var(--primary);
-        }
-
-
-        .sign-out {
-            position: fixed; right: 12px; top: 8px; z-index: 1100;
-            padding: 6px 12px; color: white; background: #1e293b;
-            border: 1px solid #94a3b8; border-radius: 8px; cursor: pointer;
-        }
-        @media print {
-            .nav-dock, .sign-out, canvas { display: none !important; }
-            body, .container, .audit-card, .box, .box-label {
-                color: black !important; background: white !important;
-                box-shadow: none !important; backdrop-filter: none !important;
-            }
-            .container * { color: black !important; }
-            .compare-grid { display: block; }
-            .box { margin: 1rem 0; }
-        }
-        .content, .question-text { overflow-wrap: anywhere; }
-        .score-summary { display:flex; flex-wrap:wrap; align-items:center; gap:1.5rem; padding:1.6rem;
-            background:#111b32; border:1px solid #334766; border-radius:18px; margin:1.5rem 0; }
-        .score-summary strong { font-size:3rem; color:#c7d2fe; }
-        .score-summary div { flex:1 1 240px; }
-        #points { font-weight:700; }
-        #coverage, #gradingStatus { color:#b4c2dd; font-size:.9rem; }
-        #retryGrades { color:#a5f3fc; padding:.75rem 0 0; }
-        .container { padding-bottom:125px; }
-        @media(max-width:650px) {
-            .compare-grid { display:block; }
-            .box { margin:1.25rem 0; }
-            .nav-dock { width:95%; justify-content:space-around; bottom:10px; padding:14px; }
-            .audit-card { padding:1.25rem; }
-        }
-        @media print { #retryGrades { display:none; } .score-summary { background:white; } }
-    </style>
-</head>
-
-<body id="body">
-
-    <canvas id="matrixBg"></canvas>
-
-    <div class="container" id="reportContent">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-            <h1 style="font-size:1.5rem; font-weight:800; color:var(--text-main);">INTERVIEW REVIEW</h1>
-
-        </div>
-
-        <p id="auditStatus" role="status">Loading saved responses...</p>
-        <section class="score-summary" aria-label="Practice score">
-            <strong id="score">—</strong>
-            <div><p id="points"></p><p id="coverage"></p>
-                <p id="gradingStatus" role="status"></p>
-                <button id="retryGrades" class="dock-btn" hidden>Retry grading</button>
-            </div>
-        </section>
-
-        <h2 style="font-weight: 800; margin-bottom: 2rem; border-bottom:1px solid var(--border); padding-bottom:10px;">
-            SESSION LOG</h2>
-
-        <div id="auditLog"></div>
-    </div>
-
-    <nav class="nav-dock" id="navBar">
-        <button class="dock-btn">New Session</button>
-        <button class="dock-btn">Print / Save PDF</button>
-        <a class="dock-btn" href="/history.html">My interviews</a>
-    </nav>
-
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <title>Interview report · Interview Reviewer</title>
+    <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+    <script src="/assets/theme.js"></script>
+    <link rel="stylesheet" href="/practice.css">
+    <link rel="stylesheet" href="/assets/reports.css">
     <script type="module" src="/result.js"></script>
+</head>
+<body class="result">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+    <div class="bar">
+        <span class="brand"><img src="/assets/logo.svg" width="38" height="38" alt=""><span>Interview Reviewer</span></span>
+        <div class="theme">
+            <button class="square" id="appearance" aria-label="Choose theme" aria-expanded="false" aria-controls="themes">
+                <svg class="icon sun" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg><svg class="icon moon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg><span role="tooltip">Theme</span>
+            </button>
+            <div class="popup" id="themes" hidden role="group" aria-label="Theme">
+                <button data-theme="dark"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg>Dark</button>
+                <button data-theme="light"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg>Light</button>
+                <button data-theme="system"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#system"/></svg>System</button>
+            </div>
+        </div>
+        <button class="square" id="menu" aria-controls="account" aria-label="Navigation" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#menu"/></svg></button>
+        <nav id="account" aria-label="Main">
+            <a href="/selection.html"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#new"/></svg>New interview</a>
+            <a href="/history.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#history"/></svg>My interviews</a>
+        </nav>
+    </div>
+</header>
+<main id="main" tabindex="-1">
+    <div class="intro">
+        <div>
+            <h1>Interview report</h1>
+            <p id="auditStatus"></p>
+        </div>
+        <div class="actions">
+            <button class="primary dock-btn"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus"/></svg> New interview</button>
+            <button class="dock-btn" disabled><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#print"/></svg> Print / Save PDF</button>
+        </div>
+    </div>
+    <p class="error" id="printStatus" role="alert"></p>
+    <div id="loading" class="skeleton" aria-hidden="true"></div>
+    <section class="panel overview" aria-labelledby="reportState">
+        <div id="summary" hidden>
+            <div class="ring">
+                <svg viewBox="0 0 200 200" aria-hidden="true" fill="none" stroke-width="13">
+                    <defs>
+                        <linearGradient id="spectrum" x1="0" x2="1" y1="0" y2="1">
+                            <stop stop-color="#24cbe5"/><stop offset=".48" stop-color="#6b68ff"/><stop offset="1" stop-color="#9861ff"/>
+                        </linearGradient>
+                    </defs>
+                    <circle cx="100" cy="100" r="89" stroke="currentColor"/>
+                    <circle id="arc" cx="100" cy="100" r="89" pathLength="100" transform="rotate(-90 100 100)"
+                        stroke="url(#spectrum)" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="100"/>
+                </svg>
+                <strong id="score" class="mono">—</strong>
+            </div>
+            <div class="tally">
+                <div><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#done"/></svg>Answered <strong id="answered" class="mono"></strong></div>
+                <div><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#skip"/></svg>Skipped <strong id="skipped" class="mono"></strong></div>
+            </div>
+        </div>
+        <div class="outcome">
+            <div role="status">
+                <div class="eyebrow" id="completion"></div>
+                <h2 id="reportState" tabindex="-1">Loading report…</h2>
+                <strong id="points"></strong>
+                <p id="coverage" class="hint"></p>
+            </div>
+            <p id="gradingStatus" class="hint" role="status"></p>
+            <a id="resume" class="btn" hidden>Resume interview</a>
+            <button id="retryGrades" hidden>Retry</button>
+        </div>
+    </section>
+    <section id="analysis" class="panel breakdown" hidden>
+        <div class="section-head">
+            <h2>Performance breakdown</h2>
+            <div id="breakdowns" role="group" aria-label="Group points by">
+                <button id="byTopic" aria-controls="bySkills" aria-pressed="true">Topic</button>
+                <button id="byType" aria-controls="byFormats" aria-pressed="false">Format</button>
+                <button id="byDifficulty" aria-controls="byLevels" aria-pressed="false">Difficulty</button>
+            </div>
+        </div>
+        <div id="bySkills" class="data-set"><h3>Topics</h3><div id="skillScores"></div></div>
+        <div id="byFormats" class="data-set"><h3>Question formats</h3><div id="formatScores"></div></div>
+        <div id="byLevels" class="data-set"><h3>Difficulty</h3><div id="levelScores"></div></div>
+    </section>
+    <section id="review" hidden>
+        <div class="section-head">
+            <h2>Question review</h2>
+            <button id="expand" class="ghost">Expand all <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#down"/></svg></button>
+        </div>
+        <div id="auditLog"></div>
+    </section>
+    <div class="actions report-end">
+        <a href="/history.html" class="btn ghost"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg> View previous reports</a>
+        <a href="/selection.html" class="btn">Practice again <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+    </div>
+</main>
+<div id="toast" role="status"></div>
 </body>
-
 </html>

@@ -7,7 +7,9 @@ from uuid import uuid4
 import click
 from flask import current_app, g, request
 
+from .agent import ProviderError
 from .api import ApiError, body, field, reply
+from .services.profile import read_receipt
 from .database import db
 from .evaluator import build_report
 
@@ -53,6 +55,8 @@ def summary(attempt):
 
 
 def snapshot(conn, attempt):
+    if attempt.state == "setup":
+        return dict(summary(attempt), questions=[])
     items = conn.execute("""
         SELECT q.id, q.position, q.prompt, q.kind, q.draft, q.revision, s.action, q.rubric
         FROM questions q LEFT JOIN submissions s ON s.question_id = q.id
@@ -66,12 +70,52 @@ def snapshot(conn, attempt):
     return dict(summary(attempt), questions=questions)
 
 
-def generate_set(attempt):
-    items, source = current_app.extensions["interviewer"].generate_interview(
-        json.loads(attempt.skills), attempt.persona, use_ai=bool(attempt.use_ai))
+# Only these vetted categories can appear in logs and API responses.
+GENERATION_ERRORS = {
+    "not_configured": "Gemini is not configured. Ask the administrator to set up AI access.",
+    "quota": "Gemini reached a rate or quota limit. Wait for the limit to reset before retrying.",
+    "access_denied": "Gemini denied access. Ask the administrator to check the API key and permissions.",
+    "model_unavailable": "Gemini could not find the configured model. Ask the administrator to check the model name.",
+    "provider_rejected": "Gemini rejected the request. Ask the administrator to check the model and request settings.",
+    "timeout": "Gemini took too long to respond. Retry when the service is available.",
+    "connection": "The server could not connect to Gemini. Check the server connection and retry.",
+    "service_busy": "Gemini is temporarily unavailable. Try again later.",
+    "blocked": "Gemini blocked this request. Review your resume for sensitive content before trying again.",
+    "response_limit": "Gemini reached its response limit. Retry to request a new set of questions.",
+    "incomplete": "Gemini stopped before finishing the questions. Retry to request a new set.",
+    "invalid_response": "Gemini returned an unreadable response. Retry to request a new set.",
+    "invalid_code": "Gemini returned an incomplete code sample. Retry for a new question set.",
+    "invalid_sections": "Gemini returned an incomplete set of questions. Retry to request all ten.",
+    "invalid_topic": "Gemini used a topic outside the requested section. Retry for a new set.",
+    "missing_projects": "Gemini missed the required project details. Review the Projects section and retry.",
+    "missing_language": "Gemini missed your programming languages. Review the extracted languages and retry.",
+    "invalid_interview": "Gemini returned duplicate or invalid questions or grading criteria. Retry for a new set.",
+    "unavailable": "AI interview generation is unavailable. Check with the administrator before retrying.",
+}
+
+
+def generate_set(attempt, profile=None):
+    agent = current_app.extensions["interviewer"]
+    if profile and attempt.use_ai:
+        try:
+            items, source = agent.from_resume(profile)
+        except ProviderError as exc:
+            reason = str(exc) if str(exc) in GENERATION_ERRORS else "unavailable"
+            current_app.logger.warning("request=%s generation_failed reason=%s", g.request_id, reason)
+            raise ApiError(503, "generation_" + reason, GENERATION_ERRORS[reason]) from None
+    else:
+        items, source = agent.generate_interview(json.loads(attempt.skills), attempt.persona, use_ai=bool(attempt.use_ai))
+        if profile and source == "general":
+            raise ApiError(422, "unsupported_topics", "Local practice requires Python, SQL, Java or data structures.")
     rows = [(uuid4().hex, attempt.id, pos, item["question"], item["answer"],
              item["type"], json.dumps(item["rubric"])) for pos, item in enumerate(items, 1)]
     return rows, source
+
+
+def store_questions(conn, rows):
+    for row in rows:
+        conn.execute("""INSERT INTO questions(id, attempt_id, position, prompt, reference_answer, kind, rubric)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)""", row)
 
 
 def current_question(conn, attempt, qid, revision):
@@ -153,35 +197,41 @@ def record(conn, attempt, qid, data):
 def install_attempts(app):
     @app.post("/api/attempts")
     def create_attempt():
-        data = body("skills", "persona", "requestId", "useAI")
-        key = field(data.get("requestId"), "request ID", 80)
-        skills = data.get("skills")
-        if not isinstance(skills, list) or not 1 <= len(skills) <= 10:
-            raise ApiError(400, "invalid_skills", "Select between one and ten skills.")
-        cleaned = {}
-        for skill in skills:
-            label = field(skill, "skill", 80)
-            cleaned.setdefault(label.casefold(), label)
-        skills = json.dumps(list(cleaned.values()))
-        use_ai = data.get("useAI", False)
+        data = body("resumeToken", "useAI")
+        key, profile = read_receipt(data.get("resumeToken"))
+        use_ai = data.get("useAI")
         if type(use_ai) is not bool:
-            raise ApiError(400, "invalid_consent", "Select whether to use AI.")
-        persona = data.get("persona", "Formal")
-        if persona not in ("Formal", "Friendly"):
-            raise ApiError(400, "invalid_persona", "Select Formal or Friendly.")
+            raise ApiError(400, "invalid_consent", "Confirm your interview mode.")
+        skills = json.dumps(profile["topics"])
         stamp = now()
         expiry = stamp + app.config["RETENTION_DAYS"] * 86400
-        with db().transaction() as conn:
-            conn.execute("""
-                INSERT INTO attempts(id, owner, creation_key, skills, persona, state, created_at, updated_at, expires_at, use_ai)
-                VALUES (?, ?, ?, ?, ?, 'setup', ?, ?, ?, ?) ON CONFLICT(owner, creation_key) DO NOTHING
-            """, (uuid4().hex, g.owner, key, skills, persona, stamp, stamp, expiry, int(use_ai)))
+
+        def existing(conn):
             row = conn.execute(f"SELECT {COLUMNS} FROM attempts WHERE owner = ? AND creation_key = ?",
                                (g.owner, key)).fetchone()
-            if not row or row[1:3] != (skills, persona) or row[6] <= stamp or row[7] != use_ai:
-                conflict("Start a new setup for these options.")
-            result = summary(Attempt(*row))
-        return reply(result)
+            if not row:
+                return None
+            result = Attempt(*row)
+            if result.expires <= now() or result.use_ai != use_ai:
+                conflict("Upload your résumé again to start a different interview.")
+            return result
+
+        prior = existing(db())
+        if prior:
+            return reply(summary(prior))
+        attempt = Attempt(uuid4().hex, skills, "Formal", "setup", stamp, None, expiry, int(use_ai), "legacy")
+        # Generate outside the write transaction. Only questions persist, never the source excerpts.
+        rows, source = generate_set(attempt, profile)
+        with db().transaction() as conn:
+            saved = conn.execute("""
+                INSERT INTO attempts(id, owner, creation_key, skills, persona, state, created_at, updated_at,
+                                     expires_at, use_ai, question_source)
+                VALUES (?, ?, ?, ?, 'Formal', 'setup', ?, ?, ?, ?, ?) ON CONFLICT(owner, creation_key) DO NOTHING
+            """, (attempt.id, g.owner, key, skills, stamp, stamp, expiry, int(use_ai), source))
+            if saved.rowcount:
+                store_questions(conn, rows)
+            result = existing(conn)
+        return reply(summary(result))
 
     @app.get("/api/attempts")
     def list_attempts():
@@ -205,13 +255,12 @@ def install_attempts(app):
         body()
         existing = owned(db(), aid)
         # Keep the external provider outside the transaction. Concurrent starts reuse the winner.
-        rows, source = generate_set(existing) if existing.state == "setup" else ([], None)
+        legacy = existing.state == "setup" and existing.source == "legacy"
+        rows, source = generate_set(existing) if legacy else ([], existing.source)
         with db().transaction() as conn:
             attempt = owned(conn, aid, lock=True)
             if attempt.state == "setup":
-                for row in rows:
-                    conn.execute("""INSERT INTO questions(id, attempt_id, position, prompt, reference_answer, kind, rubric)
-                                    VALUES (?, ?, ?, ?, ?, ?, ?)""", row)
+                store_questions(conn, rows)
                 conn.execute("UPDATE attempts SET state = 'active', updated_at = ?, question_source = ? WHERE id = ?",
                              (now(), source, aid))
             elif attempt.state != "active":

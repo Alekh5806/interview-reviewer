@@ -18,9 +18,12 @@ from tests.test_phase1 import LocalApp
 
 
 def generated():
-    return [dict(type="theory" if i < 6 else "code", difficulty="medium",
+    rows = [dict(type="theory" if i < 6 else "code", difficulty="medium",
                  question=f"What is the role of index {i}?", topic="SQL", answer="Speeds up reads at a write cost.",
                  criteria=["Describe faster lookups", "Explain extra work when writing"]) for i in range(10)]
+    for i, row in enumerate(rows[6:]):
+        row.update(language="sql", codeLines=["SELECT *", "FROM jobs", f"WHERE id = {i};"])
+    return rows
 
 
 def grade(first=True, second=False):
@@ -67,6 +70,8 @@ class Rubric(unittest.TestCase):
             for item in items:
                 rubric = item["rubric"]
                 ids.add(rubric["bankId"])
+                if item["type"] == "code":
+                    self.assertRegex(item["question"], r"^[^\n]+\n```\w+\n[\s\S]+\n```$")
                 self.assertEqual(rubric["maximum"], POINTS[rubric["difficulty"]])
                 good = evaluate(self.agent, item["question"], item["answer"], rubric, rubric["accepted"][0])
                 self.assertEqual(good["points"], rubric["maximum"])
@@ -129,10 +134,11 @@ class Grading(LocalApp):
         self.headers = {"X-CSRF-Token": self.session["csrfToken"]}
 
     def interview(self, use_ai=False, skip_from=10):
-        setup = self.post("attempts", {"skills": ["SQL", "sql"], "useAI": use_ai, "requestId": "test"})
-        self.aid = setup["id"]
-        self.route = "attempts/" + self.aid
-        with patch.object(self.agent, "_call_llm", return_value=generated()) as call:
+        token = self.uploaded("Skills: SQL, sql")
+        with patch.object(self.agent, "_call_llm", return_value={"theory": generated()[:6], "code": generated()[6:]}) as call:
+            setup = self.post("attempts", {"resumeToken": token, "useAI": use_ai})
+            self.aid = setup["id"]
+            self.route = "attempts/" + self.aid
             attempt = self.post(self.route + "/start", {})
             self.assertEqual(call.call_count, int(use_ai))
         self.assertEqual(attempt["skills"], ["SQL"])
@@ -163,6 +169,94 @@ class Grading(LocalApp):
                 self.check(response, status)
                 self.assertEqual(call.call_count, int(consent == "true"))
             self.assertEqual(extract.call_count, 2)
+
+    def test_resume_generation_categories_and_local_recovery(self):
+        token = self.uploaded("Skills: Python, SQL")
+        payload = {"resumeToken": token, "useAI": True}
+        for reason in ("quota", "timeout", "provider_rejected", "missing_language", "private@example.test"):
+            with patch.object(self.agent, "_call_llm", side_effect=ProviderError(reason)) as call, \
+                    self.assertLogs(self.app.logger, level="WARNING") as logs:
+                result = self.client.post("/api/attempts", json=payload, headers=self.headers)
+                self.assertEqual(result.status_code, 503)
+                self.assertEqual(call.call_count, 1)
+                category = "unavailable" if "@" in reason else reason
+                self.assertEqual(result.json["code"], "generation_" + category)
+                self.assertIn("reason=" + category, str(logs.output))
+                for sensitive in ("private@example.test", token):
+                    self.assertNotIn(sensitive, str(logs.output) + result.text)
+        with patch.object(self.agent, "_call_llm") as call:
+            local = self.post("attempts", dict(payload, useAI=False))
+            self.assertEqual(local["questionSource"], "bank")
+            self.assertFalse(local["useAI"])
+            call.assert_not_called()
+
+    def test_resume_schema_and_project_validation(self):
+        profile = dict(topics=["Projects", "Experience", "Python", "SQL"], languages=["Python"],
+                       projects="Atlas scheduler", experience="Built internal tools")
+        rows = generated()
+        rows[0].update(topic="Projects", question="How did you test Atlas?")
+        rows[1].update(topic="Projects", question="What failure did you prevent?")
+        rows[2].update(topic="Experience")
+        rows[6].update(topic="Python", language="python", codeLines=["def job():", "", "    return 42"])
+        data = dict(projects=rows[:2], experience=rows[2:3], theory=rows[3:6], code=rows[6:])
+        with patch.object(self.agent, "_call_llm", return_value=data) as call:
+            with self.assertRaisesRegex(ProviderError, "missing_projects"):
+                self.agent.from_resume(profile)
+            rows[1].update(question="How did Atlas handle a failure?")
+            result, source = self.agent.from_resume(profile)
+            self.assertEqual(source, "gemini")
+            self.assertEqual([q["type"] for q in result], ["theory"] * 6 + ["code"] * 4)
+            schema = call.call_args.args[2]["properties"]
+            for key, count in {"projects": 2, "experience": 1, "theory": 3, "code": 4}.items():
+                self.assertEqual(schema[key]["minItems"], count)
+                self.assertEqual(schema[key]["maxItems"], count)
+            self.assertTrue({"language", "codeLines"}.issubset(schema["code"]["items"]["required"]))
+            self.assertNotIn("codeLines", schema["theory"]["items"]["properties"])
+            self.assertIn("\n```python\ndef job():\n\n    return 42\n```", result[6]["question"])
+            for malformed in ([], [""], [None], ["```"], ["line"] * 41, "no array"):
+                rows[6]["codeLines"] = malformed
+                with self.assertRaisesRegex(ProviderError, "invalid_code"):
+                    self.agent.from_resume(profile)
+            data["code"].pop()
+            with self.assertRaisesRegex(ProviderError, "invalid_sections"):
+                self.agent.from_resume(profile)
+
+    def test_resume_scope_grounding_privacy_and_retry(self):
+        token = self.uploaded("Full Name\nLanguages: Python\nSkills: SQL, Docker\nProjects\n"
+                              "Atlas - built a scheduler in Python\nemail: private@example.test\n"
+                              "Education\nPrivate school")
+        other = self.app.test_client()
+        self.login("002", other)
+        request = {"resumeToken": token, "useAI": True}
+        self.post("attempts", request, 400, client=other)
+        self.post("attempts", dict(request, resumeToken="invalid"), 400)
+        self.post("attempts", dict(request, skills=["Rust"]), 400)
+        self.post("attempts", {"requestId": "manual", "skills": ["Python"]}, 400)
+        from backend.services.profile import read_receipt
+        from backend.api import ApiError
+        with self.app.test_request_context(), patch("itsdangerous.timed.TimestampSigner.get_timestamp", return_value=9999999999):
+            with self.assertRaises(ApiError):
+                read_receipt(token)
+        questions = generated()
+        sections = {"projects": questions[:2], "theory": questions[2:6], "code": questions[6:]}
+        with patch.object(self.agent, "_call_llm", return_value=sections) as call:
+            self.post("attempts", request, 503)
+            for i in range(2):
+                questions[i].update(topic="Projects", question=f"Which Atlas scheduler tradeoff {i}?")
+            questions[2]["topic"] = "Python"
+            setup = self.post("attempts", request)
+            self.assertEqual(self.post("attempts", request)["id"], setup["id"])
+            self.assertEqual(call.call_count, 2)
+            profile = call.call_args.args[1]
+            self.assertIn("Atlas", profile["projects"])
+            self.assertIn("Python", profile["languages"])
+            self.assertNotIn("private", str(profile).lower())
+            self.assertNotIn("Full Name", str(profile))
+        path = "attempts/" + setup["id"]
+        self.assertEqual(self.check(self.client.get("/api/" + path), 200)["questions"], [])
+        active = self.post(path + "/start", {})
+        self.assertIn("Atlas", active["questions"][0]["question"])
+        self.assertNotIn("criteria", str(active))
 
     def test_all_skipped(self):
         self.interview(skip_from=0)

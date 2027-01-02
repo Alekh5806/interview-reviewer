@@ -9,20 +9,37 @@ From the repository root with Python 3.14, create a virtual environment if neede
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m backend.install_vision
 .\.venv\Scripts\python.exe -m backend.app
 ```
 
 Open [the local app](http://127.0.0.1:5000/). This standalone command always uses local mode. Use only synthetic roster details in development. The active worksheet of `backend/Users.xlsx` needs a header row followed by enrollment (text, preserve leading zeros) and date of birth. Enter DOB as DDMMYYYY. Direct loopback requests only. Do not expose this development server through a tunnel or proxy.
 
-### Practice modes and data use
+### Candidate interface
 
-Enter up to ten comma-separated topics, with or without a resume. Check suggestions before continuing. The default local mode works without a Gemini key. It uses keyword extraction and a curated subset of 64 questions from the four 200-item banks. Supported topics include SQL, data structures, Java and Python. If none match, the candidate receives a labeled general set. Local checks expect a short term or output and can miss valid paraphrases. Use `''` or `""` to explicitly answer with an empty string.
+The six HTML pages share `frontend/practice.css` and `frontend/ui.js`. The page styles in `frontend/assets` cover sign-in and setup, the interview studio, and history and reports including print. Flask serves the allowlisted assets directly. Keep the three local WOFF2 fonts and their license files together in the distribution. No frontend build or CDN is required.
 
-To offer AI practice, provide `GEMINI_API_KEY` privately through the process environment or an ignored root `.env`. Choose `GEMINI_MODEL` explicitly for staging. The default is [gemini-3.1-flash-lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite). Do not commit credentials. The optional checkbox starts unchecked.
+The appearance menu offers Dark, Light and System. Dark is the initial choice. Only the appearance preference is written to `reviewer_theme`. On narrow screens the camera coach starts collapsed. Collapsing it stops the camera. The report shows topic, format and difficulty breakdowns where grading data supports them. Printing expands all reviews.
 
-- Opting in **before import** allows up to 2,400 characters from labeled technical lists to go to Gemini. Common contact lines are filtered. Remove personal information first because filtering is imperfect. Unchecking later cannot recall an earlier request.
-- Opting in **at setup** allows selected skills and tone to go to Gemini for generation. For generated questions, the submitted answer, question, reference and criteria go to Gemini for grading after the interview is submitted. Avoid sensitive details in these fields. Drafts, skips and local answers are excluded.
-- A provider failure at generation falls back to a labeled local or general set. A grading failure on an open answer preserves the submission and leaves the grade unavailable.
+History fetches the current page of summaries, then reads progress or scores for that page with up to two concurrent detail requests. Reports use a separate authenticated read for question format and difficulty, matched by position and exact prompt. These details can appear after the main score. A failed detail request leaves the primary actions available.
+
+### Résumé interviews and data use
+
+Every new interview requires a signed-in candidate to upload a text-based PDF or DOCX. Drag it into the upload area or use **Browse files**. The browser first asks the application to extract technical topics, languages, project descriptions and work examples. Check the results before continuing. Headings such as Projects, Technical skills, Programming languages and Experience improve extraction. Scanned images require OCR outside the app.
+
+- Configure `GEMINI_API_KEY` privately in the process environment or the ignored root `.env`. Set `GEMINI_MODEL` to the intended staging model. The default is [gemini-3.1-flash-lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite).
+- The setup screen requires consent before it sends the reviewed profile to Gemini. Remove sensitive details before uploading. Common contact patterns are filtered, but filtering can miss private details. Use **Replace file** to correct the input. The app discards the file and keeps an account-bound, signed copy of the extracted profile in browser memory for up to 30 minutes. Treat this receipt as private. Never log it.
+- Gemini generates ten questions and server-side rubrics. For detected projects the app requires at least two project questions with references to extracted details. Detected work experience and language topics are also checked. Generated questions, references, feedback and saved topics can refer to the résumé and follow the interview retention period. The full profile is not written to the database.
+- If generation fails, use the specific error message to decide when to retry. The server logs only a request ID and a safe failure category for generation errors. While the receipt is valid, retry with the same upload or choose **Start local practice** for supported topics. Local practice uses the question bank and local grading, with no further Gemini requests. The app never switches modes automatically. A valid replay in the same mode returns the existing interview. When grading generated questions Gemini receives the question, reference, criteria and submitted response. Skips and drafts stay out of grading requests.
+- Without a key, local development still requires a résumé. This mode uses short-answer questions matched to supported Python, Java, SQL and data structure topics. There is no AI project generation in this mode. Enter `''` or `""` to explicitly answer with an empty string.
+
+### On-device camera coach
+
+Run `python -m backend.install_vision` once per checkout or build. It verifies a pinned MediaPipe runtime and Face Landmarker model before writing to the ignored `.cache/camera` directory. Include that directory with its LICENSE and NOTICE in the deployment artifact. No camera or candidate data is used by the installer.
+
+**Enable camera** starts a mirrored video preview and runs [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/web_js) in a browser worker. The browser needs localhost or HTTPS and camera permission. The worker samples frames one at a time. No frames, measurements or camera labels are uploaded, saved or used for scoring.
+
+The coach displays visible face count, position, approximate distance and sustained eye closure. A randomized tilt and eye movement exercise checks whether visible movements follow prompts. Some virtual camera names trigger a reminder. A webcam cannot establish alertness, identity or authenticity. Eye and position estimates can be wrong, especially under poor lighting, with glasses or with limited mobility. Candidates can type without enabling video. Missing assets, unsupported browsers or stalled video should leave typing available.
 
 ### Scoring and operations
 
@@ -38,11 +55,21 @@ Opening a submitted report processes one pending answer per request. **Retry una
 
 Run the [synthetic grading review](docs/GRADING_VALIDATION.md) before a pilot and after model or rubric changes. Treat these scores as practice feedback only.
 
+### Candidate controls
+
+Typing works without camera or microphone permissions. **Enable camera** requests video only. The preview stays on the device. **Dictate in English** uses browser speech recognition where supported. Starting dictation stops narration so the microphone can capture your answer. Browser speech services may process audio or question text externally. All three tools are optional and stop when you hide or leave the page.
+
+**Auto-read** is on by default in supported browsers. Each time a question opens, the browser reads the prompt once. You can pause, resume, or replay it. Uncheck **Read each question aloud** before starting or turn off **Auto-read** in the studio to keep this tab quiet. If automatic playback is blocked, choose **Read aloud**. You can type at any time.
+
+Coding and debugging questions show the snippet below the prompt. Narration skips the snippet. **Copy code** copies the original indentation without the line numbers. In the report, expand a question to see its code again.
+
+Review dictated text before submitting. A submitted answer or skip is final. Open **My interviews** to resume work or read previous reports. **Print / Save PDF** becomes available once the report has a final score.
+
 ### Saved interviews
 
 - Select **My interviews** on the setup page to resume a saved interview or open a previous report. After signing back in, choose the same interview. Question order and the last acknowledged draft are stored on the server, including on the first question.
 - Wait for **Draft saved** or use **Save and exit** before leaving. The editor autosaves after 600 ms of inactivity. If a submission response is lost, **Retry** repeats its request ID. Conflicting edits from another tab require reloading. Copy any unsaved changes first.
-- **New Session** preserves history. **End early** closes an unfinished attempt permanently. **Delete** requires separate confirmation and removes only that attempt and its related records.
+- **New interview** preserves history. **End early** closes an unfinished attempt permanently. **Delete** requires separate confirmation and removes only that attempt and its related records.
 - Reports show the stored submission time, responses, explicit skips and server-held references. Grading jobs are recorded atomically with answers. All-skipped attempts need no jobs.
 - By default new interviews expire 90 days after creation. Set `RETENTION_DAYS` before creation to choose a different period. Expired attempts are inaccessible even before physical cleanup. In the correct environment, inspect counts with `python -m flask --app backend.app purge-expired`. Only the explicit `--apply` option permanently removes them. Schedule cleanup in the hosting environment after the retention period is approved. Old JSON files and backups require their own retention policy.
 - Local sign-in sessions expire on restart. All sign-in sessions expire after one hour. Sign out on shared devices.
@@ -97,11 +124,11 @@ Interview operations derive the candidate from the session. Omit all user IDs. A
 
 | Operation | Endpoint | Request details |
 |---|---|---|
-| Create or list | `POST /api/attempts` or `GET /api/attempts?page=1` | Create with skills, persona, a unique requestId and optional boolean useAI (default false). Lists return ten items per page. |
+| Create or list | `POST /api/attempts` or `GET /api/attempts?page=1` | Create with resumeToken and a boolean useAI. The server derives topics and the retry key from the receipt. Lists return ten items per page. |
 | Start or resume | `POST /api/attempts/{id}/start` or `GET /api/attempts/{id}` | Start with an empty JSON object. Active attempts reuse the saved question set. |
 | Save a draft | `PUT /api/attempts/{id}/questions/{qid}/draft` | Send text and revision. Use the returned revision for the next write. |
 | Submit | `PUT /api/attempts/{id}/questions/{qid}/submission` | Send requestId, revision and action. Include answer only for the answer action. Retry identical submissions with the same requestId. |
-| Suggest skills | `POST /api/parse-resume` | Multipart resume and optional useAI string true or false. |
+| Extract résumé | `POST /api/parse-resume` | Upload one multipart resume. Returns a profile and resumeToken. The browser omits the legacy useAI flag so extraction stays local. Explicit useAI=true on this endpoint permits Gemini to extract extra skills from filtered technical lists. |
 | Grade or retry | `POST /api/attempts/{id}/grade` or `POST /api/attempts/{id}/retry-grading` | Empty JSON object. Process one pending answer or requeue eligible failed answers. |
 | Report | `GET /api/attempts/{id}/report` | Available after all questions have been submitted or skipped. |
 | End or delete | `POST /api/attempts/{id}/abandon` or `DELETE /api/attempts/{id}` | End with an empty object. Deletion requires confirm equal to the attempt ID. |
@@ -114,6 +141,6 @@ Interview operations derive the candidate from the session. Omit all user IDs. A
 node --test tests/frontend.test.mjs
 ```
 
-The Python suite uses temporary storage, a synthetic roster, locally signed test tokens and in-memory sample documents. The JavaScript test uses Node 22.23 or newer and DOM doubles. Neither suite needs production credentials. With PostgreSQL utilities on PATH, run `python -m tests.postgres` for the integration suite. It uses a temporary password-protected cluster on a random loopback port with one schema per test and removes the test cluster on exit. Run a real provider sign-in, device and browser smoke test before release.
+The Python suite uses temporary storage, a synthetic roster, locally signed test tokens and in-memory sample documents. The JavaScript test uses Node 22.23 or newer and DOM doubles. Neither suite needs production credentials. With PostgreSQL utilities on PATH, run `python -m tests.postgres` for the integration suite. It uses a temporary password-protected cluster on a random loopback port with one schema per test and removes the test cluster on exit. See [candidate experience checks](docs/CANDIDATE_CHECKS.md) for the optional Playwright suite, accessibility checks and manual device validation. Run a real provider sign-in and device smoke test before release.
 
 Deployment remains on hold pending credential rotation verification, classification of the tracked roster, database cutover, grading validation and staging checks.

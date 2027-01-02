@@ -1,85 +1,66 @@
+import { action, icon } from './ui.js';
 import { api, startPage } from './api.js';
 
-const mode = (await startPage(true)).mode;
-const form = document.querySelector('form');
-const error = document.getElementById('error-msg');
-if (mode === 'oidc') {
-    document.querySelectorAll('.form-group').forEach(el => el.remove());
-    document.getElementById('btnText').textContent = 'Sign in with your institution';
-    if (location.search) {
-        error.textContent = 'Sign-in failed. Check your invitation or try again.';
-        error.style.display = 'block';
-    }
-} else {
-    document.querySelector('.eye-toggle').addEventListener('click', () => {
-        const dob = document.getElementById('dob');
-        dob.type = dob.type === 'password' ? 'text' : 'password';
+const { mode } = await startPage(true);
+const byId = id => document.getElementById(id);
+const form = byId('loginForm');
+const button = byId('loginBtn');
+const error = byId('error-msg');
+const local = mode === 'local';
+const dob = byId('dob');
+byId('loginHint').textContent = local ? 'Use your local practice account.' : 'Use your invited institution account.';
+if (local) {
+    byId('localFields').hidden = false;
+    byId('reveal').addEventListener('click', event => {
+        const reveal = dob.type === 'password';
+        dob.type = reveal ? 'text' : 'password';
+        event.currentTarget.replaceChildren(icon(reveal ? 'hide' : 'eye'));
+        event.currentTarget.setAttribute('aria-label', (reveal ? 'Hide' : 'Show') + ' date of birth');
     });
+} else {
+    byId('localFields').remove();
+    action(button, 'Sign in with your institution', 'arrow', true);
+    if (location.search) error.textContent = 'Sign-in failed. Check your invitation or try again.';
 }
 form.hidden = false;
 form.addEventListener('submit', async event => {
     event.preventDefault();
-    const button = document.getElementById('loginBtn');
+    if (button.disabled) return;
     button.disabled = true;
-    error.style.display = 'none';
+    button.setAttribute('aria-busy', 'true');
+    button.textContent = 'Signing in…';
+    error.textContent = '';
     try {
-        const credentials = mode === 'local' ? {
-            enrollment: document.getElementById('enrollment').value.trim(),
-            dob: document.getElementById('dob').value.trim()
-        } : {};
+        const credentials = local ? { enrollment: byId('enrollment').value.trim(), dob: dob.value } : {};
         const data = await api('login', credentials);
         location.assign(data.redirect || '/selection.html');
     } catch (err) {
         error.textContent = err.message;
-        error.style.display = 'block';
         button.disabled = false;
+        button.setAttribute('aria-busy', 'false');
+        action(button, local ? 'Sign in' : 'Sign in with your institution', 'arrow', true);
+        error.focus();
     }
 });
 
-// --- 2. TYPEWRITER ENGINE ---
-const phrases = ["Interview Reviewer", "Sign in to start practicing."];
-let pIdx = 0, cIdx = 0, isDeleting = false;
-const typeEl = document.getElementById('typewriter');
-
-function type() {
-    const current = phrases[pIdx];
-    typeEl.innerText = isDeleting ? current.substring(0, cIdx--) : current.substring(0, cIdx++);
-    let speed = isDeleting ? 40 : 70;
-    if (!isDeleting && cIdx === current.length + 1) { speed = 2000; isDeleting = true; }
-    else if (isDeleting && cIdx === 0) { isDeleting = false; pIdx = (pIdx + 1) % phrases.length; speed = 500; }
-    setTimeout(type, speed);
-}
-
-// --- 4. MATRIX BACKGROUND ---
-const canvas = document.getElementById('codeCanvas');
-const ctx = canvas.getContext('2d');
-function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
-window.addEventListener('resize', resize);
-resize();
-
-const chars = "01".split("");
-const fontSize = 16;
-const columns = canvas.width / fontSize;
-const drops = Array(Math.floor(columns)).fill(1);
-
-function draw() {
-    // This creates the fading trail effect
-    ctx.fillStyle = "rgba(2, 6, 23, 0.15)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // CHANGED: Use your primary color (#6366f1) so the numbers glow
-    // previously it was "#1e293b" which was too dark
-    ctx.fillStyle = "#141553";
-
-    ctx.font = fontSize + "px 'Fira Code'";
-    for (let i = 0; i < drops.length; i++) {
-        const char = chars[Math.floor(Math.random() * chars.length)];
-        ctx.fillText(char, i * fontSize, drops[i] * fontSize);
-
-        // Randomly reset drops to create the rain effect
-        if (drops[i] * fontSize > canvas.height && Math.random() > 0.985) drops[i] = 0;
-        drops[i]++;
+// Illustrative content is confined to the public example, separate from real sessions.
+const preview = ['sampleTopic', 'sampleQ', 'sampleA', 'sampleTip'].map(byId);
+const examples = [
+    preview.map(node => node.textContent),
+    ['Python', 'How would you remove duplicates without changing order?',
+        'I’d use list(dict.fromkeys(items)) for hashable values.',
+        'Explain how insertion order makes this work.'],
+    ['Project experience', 'How did your team make releases safer?',
+        'We rolled out each change to a small group and watched the error rate.',
+        'Describe which signal would trigger a rollback.']
+];
+let current = 0;
+function sample(delta) {
+    current = (current + delta + examples.length) % examples.length;
+    preview.forEach((node, index) => { node.textContent = examples[current][index]; });
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        byId('sample').animate?.([{ opacity: .3, transform: 'translateY(4px)' }, { opacity: 1 }], { duration: 210 });
     }
 }
-setInterval(draw, 33);
-type();
+byId('previousSample').onclick = () => sample(-1);
+byId('nextSample').onclick = () => sample(1);

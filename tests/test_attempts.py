@@ -21,7 +21,8 @@ class Attempts(LocalApp):
         self.addCleanup(generation.stop)
 
     def start(self, key="new"):
-        setup = self.post("attempts", {"requestId": key, "skills": ["Python"]})
+        self.token = self.uploaded()
+        setup = self.post("attempts", {"resumeToken": self.token, "useAI": False})
         self.path = "/api/attempts/" + setup["id"]
         self.assertEqual(setup["status"], "setup")
         self.attempt = self.post(self.path[5:] + "/start", {})
@@ -204,11 +205,17 @@ class Attempts(LocalApp):
 
     def test_pagination_and_creation_retry(self):
         self.start()
-        same = self.post("attempts", {"requestId": "new", "skills": ["Python"]})
+        same = self.post("attempts", {"resumeToken": self.token, "useAI": False})
         self.assertEqual(same["id"], self.attempt["id"])
-        self.post("attempts", {"requestId": "new", "skills": ["Java"]}, 409)
-        for i in range(10):
-            self.post("attempts", {"requestId": str(i), "skills": ["Java"]})
+        self.post("attempts", {"resumeToken": self.token, "useAI": True}, 409)
+        # Exercise pagination without bypassing upload limits on the HTTP endpoints.
+        with self.app.test_request_context():
+            from flask import g
+            from backend.services.profile import issue_receipt, extract_profile
+            g.owner = self.state["candidateId"]
+            uploads = [issue_receipt(extract_profile("Skills: Java", ["Java"])) for _ in range(10)]
+        for token in uploads:
+            self.post("attempts", {"resumeToken": token, "useAI": False})
         first = self.check(self.client.get("/api/attempts?page=1"), 200)
         last = self.check(self.client.get("/api/attempts?page=2"), 200)
         self.assertTrue(first["hasMore"])

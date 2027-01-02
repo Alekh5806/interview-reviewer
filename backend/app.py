@@ -9,6 +9,9 @@ from .database import install_database
 from .legacy import install_legacy
 from .config import PROJECT_ROOT, settings
 from .identity import install_identity
+from .install_vision import TARGET, ASSETS
+from .services.profile import extract_profile, issue_receipt
+from .services.questions import ALIASES
 from .services.resume_parser import ResumeParsingError
 from .services.upload import extract_isolated
 from .services.grading import install_grading
@@ -33,16 +36,17 @@ def create_app(test_config=None):
 
     @app.after_request
     def secure(response):
+        scripts = "'self' 'wasm-unsafe-eval'" if request.path == "/vision-worker.js" else "'self'"
         response.headers.update({
             "X-Request-ID": g.request_id,
-            "Cache-Control": "no-store",
+            "Cache-Control": "private, max-age=86400" if request.endpoint == "vision_asset" and response.status_code == 200 else "no-store",
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer",
             "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
             "Content-Security-Policy": (
-                "default-src 'none'; script-src 'self'; connect-src 'self'; "
-                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-                "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; "
+                f"default-src 'none'; script-src {scripts}; connect-src 'self'; worker-src 'self'; "
+                "style-src 'self'; "
+                "font-src 'self'; img-src 'self'; media-src 'self' blob:; "
                 "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
             ),
         })
@@ -52,11 +56,31 @@ def create_app(test_config=None):
     def home():
         return redirect("/login.html")
 
+    @app.get("/camera/<name>")
+    def vision_asset(name):
+        if name not in ASSETS:
+            raise ApiError(404, "not_found", "Asset not found.")
+        mime = "text/javascript" if name.endswith((".mjs", ".js")) else (
+            "application/wasm" if name.endswith(".wasm") else "application/octet-stream")
+        return send_from_directory(TARGET, name, mimetype=mime)
+
+    @app.get("/assets/<name>")
+    def design_asset(name):
+        # Only public design resources, never arbitrary project files.
+        if name not in {"start.css", "studio.css", "reports.css", "theme.js", "logo.svg", "icons.svg",
+                        "wave.svg", "inter.woff2", "plus-jakarta-sans.woff2", "jetbrains-mono.woff2"}:
+            raise ApiError(404, "not_found", "Asset not found.")
+        return send_from_directory(FRONTEND / "assets", name)
+
+    @app.get("/practice.css")
+    def stylesheet():
+        return send_from_directory(FRONTEND, "practice.css")
+
     @app.get("/<name>.html")
     @app.get("/<name>.js")
     def page(name):
         suffix = request.path.rsplit(".", 1)[1]
-        if name not in PAGES and not (name == "api" and suffix == "js"):
+        if name not in PAGES and not (name in {"api", "media", "presence", "vision-worker", "ui"} and suffix == "js"):
             raise ApiError(404, "not_found", "Page not found.")
         return send_from_directory(FRONTEND, f"{name}.{suffix}")
 
@@ -78,9 +102,10 @@ def create_app(test_config=None):
             not isinstance(skill, str) or not skill.strip() or len(skill) > 80 for skill in skills
         ):
             raise ApiError(502, "bad_skills", "Resume analysis returned invalid skills.")
-        if not skills:
-            raise ApiError(422, "no_skills", "No technical skills could be identified.")
-        return reply({"skills": skills, "source": result.get("source", "local")}, "Resume analyzed successfully.")
+        profile = extract_profile(text, skills)
+        return reply({"skills": profile["topics"], "source": result.get("source", "local"),
+                      "localPracticeAvailable": any(t.casefold() in ALIASES for t in profile["topics"]),
+                      "profile": profile, "resumeToken": issue_receipt(profile)}, "Résumé ready.")
 
     return app
 
