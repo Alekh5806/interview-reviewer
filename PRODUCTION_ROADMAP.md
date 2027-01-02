@@ -171,6 +171,8 @@ Use PostgreSQL migrations and transactions for the proposed pilot. A database-ba
 
 **Depends on Phase 4.** Produce a repeatable release artifact and evidence for the pilot decision.
 
+**In progress** — See the [staging procedure](docs/STAGING.md) and [local rehearsal results and open gates](docs/STAGING_EVIDENCE.md). Hosted validation and pilot approval remain outstanding.
+
 1. Pin a supported runtime, separate test dependencies, build a minimal non-root Linux image and run Flask under a production WSGI server such as Gunicorn. Terminate TLS at a managed ingress, serve versioned static assets on the same origin, and keep the database private. Follow [Flask deployment guidance](https://flask.palletsprojects.com/en/stable/deploying/).
 2. Separate development, staging and production secrets, databases, provider keys and quotas. Disable debug and reload. Validate configuration at startup. Align proxy, worker and provider timeouts and size limits. Use restrictive response headers, no-store for private responses, encrypted backups and least-privilege database roles.
 3. Log request IDs, status, latency and sanitized error categories. Track save failures, unfinished attempts, grading backlog, provider timeouts, fallback share, usage per completed attempt and quota burn. Check liveness and database readiness independently of optional Gemini availability. Assign alert recipients and document response steps.

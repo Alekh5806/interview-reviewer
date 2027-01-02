@@ -6,6 +6,7 @@ import time
 import requests
 
 from .config import MODEL
+from .operations import provider_call
 from .services.questions import MIX, POINTS, code_prompt, generated_set, local_set, text
 
 SKILLS = (
@@ -123,6 +124,11 @@ class InterviewAgent:
         self.model = model
 
     def _call_llm(self, instruction, data, schema, tokens):
+        operation = "grade" if schema is GRADE_SCHEMA else "extract" if schema is SKILL_SCHEMA else "generate"
+        with provider_call(operation) as usage:
+            return self._generate(instruction, data, schema, tokens, usage)
+
+    def _generate(self, instruction, data, schema, tokens, usage):
         if not self.api_key:
             raise ProviderError("not_configured")
         payload = {
@@ -139,6 +145,7 @@ class InterviewAgent:
             if remaining < 2:
                 raise ProviderError("timeout")
             try:
+                usage["calls"] += 1
                 with requests.post(url, headers={"x-goog-api-key": self.api_key}, json=payload,
                                    timeout=(min(3, remaining / 3), min(16, remaining * 2 / 3)),
                                    allow_redirects=False, stream=True) as response:
@@ -147,7 +154,8 @@ class InterviewAgent:
                     if response.status_code in (408, 500, 502, 503, 504):
                         if attempt:
                             raise ProviderError("service_busy")
-                        raise requests.exceptions.Timeout()
+                        time.sleep(0.25)
+                        continue
                     if response.status_code in (401, 403):
                         raise ProviderError("access_denied")
                     if response.status_code == 404:
@@ -162,6 +170,11 @@ class InterviewAgent:
                         if len(raw) > 131072:
                             raise ProviderError("response_limit")
                     result = json.loads(raw)
+                    metadata = result.get("usageMetadata")
+                    if isinstance(metadata, dict):
+                        for key in ("promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount", "totalTokenCount"):
+                            if type(metadata.get(key)) is int and metadata[key] >= 0:
+                                usage[key] = metadata[key]
                     if result.get("promptFeedback", {}).get("blockReason"):
                         raise ProviderError("blocked")
                     candidate = result["candidates"][0]
@@ -174,6 +187,8 @@ class InterviewAgent:
                     parts = candidate["content"]["parts"]
                     return json.loads("".join(p["text"] for p in parts if not p.get("thought")))
             except (requests.ConnectionError, requests.Timeout) as exc:
+                if isinstance(exc, requests.Timeout):
+                    usage["timeouts"] += 1
                 if attempt:
                     raise ProviderError("timeout" if isinstance(exc, requests.Timeout) else "connection") from None
                 time.sleep(0.25)
@@ -229,7 +244,7 @@ class InterviewAgent:
                 words -= {"this", "with", "using", "from", "that", "project", "built", "developed", "created"}
                 anchored = sum(label == "Projects" and (not words or any(
                     w in item["question"].casefold() for w in words))
-                    for item, label in zip(items, labels))
+                    for item, label in zip(items, labels, strict=True))
                 if anchored < 2:
                     raise ProviderError("missing_projects")
             required = set(profile["languages"]) & set(topics)

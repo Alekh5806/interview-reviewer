@@ -173,8 +173,11 @@ class ResumeAPI(LocalApp):
         self.headers = {"X-CSRF-Token": self.login()["csrfToken"]}
 
     def upload(self, file, status):
-        return self.check(self.client.post("/api/parse-resume", data={"resume": file} if file else {},
-                          headers=self.headers, content_type="multipart/form-data"), status)
+        with self.client.post("/api/parse-resume", data={"resume": file} if file else {},
+                              headers=self.headers, content_type="multipart/form-data") as response:
+            # Werkzeug spools the multipart request to disk for large fixtures.
+            with response.request.input_stream:
+                return self.check(response, status)
 
     def test_invalid(self):
         with patch.object(self.agent, "parse_resume") as parser:

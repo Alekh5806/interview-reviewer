@@ -10,6 +10,8 @@ from pypdf import PdfReader
 from docx import Document
 from werkzeug.serving import make_server
 
+from backend.app import create_app
+from backend.bundle import build
 from tests.test_phase1 import LocalApp
 
 
@@ -437,7 +439,10 @@ def exercise(browser, url, screenshots, pdf, axe, ai, camera):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("browser", choices=["chrome", "msedge", "firefox", "webkit"])
+    parser.add_argument("browser", choices=["chrome", "msedge", "chromium", "firefox", "webkit"])
+    release = parser.add_mutually_exclusive_group()
+    release.add_argument("--bundle", action="store_true", help="Build and serve versioned release assets")
+    release.add_argument("--release-dir", type=Path, help="Serve the frontend copied from the tested image")
     parser.add_argument("--screenshots", type=Path)
     parser.add_argument("--ai", action="store_true", help="Stub the AI provider with synthetic results")
     parser.add_argument("--camera", action="store_true", help="Exercise installed assets with a blank video stream")
@@ -446,6 +451,14 @@ def main():
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     fixture = LocalApp()
     fixture.setUp()
+    if args.bundle or args.release_dir:
+        target = args.release_dir.resolve() if args.release_dir else fixture.root / "frontend"
+        if args.bundle:
+            build(target)
+        if not (target / "release.txt").is_file():
+            raise RuntimeError("Expected a versioned frontend")
+        fixture.app = create_app(dict(fixture.config, FRONTEND=target))
+        fixture.agent = fixture.app.extensions["interviewer"]
     if args.ai:
         fixture.app.config["GEMINI_API_KEY"] = "mock"
         fixture.agent._call_llm = synthetic
@@ -454,8 +467,8 @@ def main():
     thread.start()
     try:
         with sync_playwright() as playwright:
-            chromium = args.browser in ("chrome", "msedge")
-            browser = (playwright.chromium.launch(channel=args.browser) if chromium
+            chromium = args.browser in ("chrome", "msedge", "chromium")
+            browser = (playwright.chromium.launch(channel=args.browser) if args.browser in ("chrome", "msedge")
                        else getattr(playwright, args.browser).launch())
             try:
                 print(args.browser, browser.version, flush=True)

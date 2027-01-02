@@ -1,0 +1,21 @@
+# Build context allowlist. Never send the workspace, identities or history to a builder.
+**
+!requirements.txt
+!requirements-hosted.txt
+!backend/*.py
+!backend/services/*.py
+!backend/migrations/*.sql
+!backend/questions/DBMS.json
+!backend/questions/DS.json
+!backend/questions/Java.json
+!backend/questions/python.json
+!frontend/*.html
+!frontend/*.js
+!frontend/practice.css
+!frontend/assets/*.css
+!frontend/assets/*.js
+!frontend/assets/*.svg
+!frontend/assets/*.woff2
+!frontend/assets/*-LICENSE.txt
+!deploy/gunicorn.conf.py
+!LICENSE

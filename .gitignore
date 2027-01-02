@@ -154,3 +154,4 @@ venv/
 
 # Private identity, session and runtime records
 /instance/
+.ruff_cache/

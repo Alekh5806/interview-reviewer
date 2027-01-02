@@ -13,6 +13,7 @@ class ApiError(Exception):
 
 
 def reply(data=None, message="OK", status=200, code=None):
+    g.error_code = code
     return jsonify(success=status < 400, message=message, data=data,
                    code=code, requestId=g.request_id), status
 

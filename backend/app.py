@@ -1,14 +1,19 @@
 """Same-origin web application and protected interview endpoints."""
 
+import re
+
 from flask import Flask, g, redirect, request, send_from_directory
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .agent import InterviewAgent
 from .api import ApiError, install_errors, reply
 from .attempts import install_attempts
 from .database import install_database
 from .legacy import install_legacy
-from .config import PROJECT_ROOT, settings
+from .bundle import FRONTEND, PAGES, DESIGN, MODULES
+from .config import settings
 from .identity import install_identity
+from .operations import install_operations
 from .install_vision import TARGET, ASSETS
 from .services.profile import extract_profile, issue_receipt
 from .services.questions import ALIASES
@@ -16,18 +21,26 @@ from .services.resume_parser import ResumeParsingError
 from .services.upload import extract_isolated
 from .services.grading import install_grading
 
-FRONTEND = PROJECT_ROOT / "frontend"
-PAGES = {"login", "selection", "instruction", "interview", "result", "history"}
-
 
 def create_app(test_config=None):
     app = Flask(__name__, static_folder=None)
     app.config.update(settings(test_config or {}))
-    state = app.config["STATE_DIR"]
-    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if app.config["TRUSTED_PROXY_HOPS"]:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=0, x_port=0, x_prefix=0)
+    if not app.config["DATABASE_URL"]:
+        app.config["STATE_DIR"].mkdir(mode=0o700, parents=True, exist_ok=True)
     interviewer = InterviewAgent(app.config["GEMINI_API_KEY"], app.config["GEMINI_MODEL"])
     app.extensions["interviewer"] = interviewer
+    frontend = app.config.get("FRONTEND", FRONTEND)
+    manifest = frontend / "release.txt"
+    prefix = ""
+    if manifest.exists():
+        version = manifest.read_text(encoding="ascii")
+        if not re.fullmatch("[a-f0-9]{24}", version):
+            raise RuntimeError("Invalid frontend release.")
+        prefix = "/static/" + version
     install_errors(app)
+    install_operations(app)
     install_database(app)
     install_identity(app)
     install_attempts(app)
@@ -36,10 +49,18 @@ def create_app(test_config=None):
 
     @app.after_request
     def secure(response):
-        scripts = "'self' 'wasm-unsafe-eval'" if request.path == "/vision-worker.js" else "'self'"
+        if app.config["AUTH_MODE"] == "oidc":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        scripts = "'self' 'wasm-unsafe-eval'" if request.path == prefix + "/vision-worker.js" else "'self'"
+        cache = "no-store"
+        if request.endpoint in {"vision_asset", "design_asset", "module", "stylesheet"} and response.status_code in {200, 304}:
+            if prefix:
+                cache = "public, max-age=31536000, immutable"
+            elif request.endpoint == "vision_asset":
+                cache = "private, max-age=86400"
         response.headers.update({
             "X-Request-ID": g.request_id,
-            "Cache-Control": "private, max-age=86400" if request.endpoint == "vision_asset" and response.status_code == 200 else "no-store",
+            "Cache-Control": cache,
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer",
             "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
@@ -56,7 +77,7 @@ def create_app(test_config=None):
     def home():
         return redirect("/login.html")
 
-    @app.get("/camera/<name>")
+    @app.get(prefix + "/camera/<name>")
     def vision_asset(name):
         if name not in ASSETS:
             raise ApiError(404, "not_found", "Asset not found.")
@@ -64,25 +85,28 @@ def create_app(test_config=None):
             "application/wasm" if name.endswith(".wasm") else "application/octet-stream")
         return send_from_directory(TARGET, name, mimetype=mime)
 
-    @app.get("/assets/<name>")
+    @app.get(prefix + "/assets/<name>")
     def design_asset(name):
         # Only public design resources, never arbitrary project files.
-        if name not in {"start.css", "studio.css", "reports.css", "theme.js", "logo.svg", "icons.svg",
-                        "wave.svg", "inter.woff2", "plus-jakarta-sans.woff2", "jetbrains-mono.woff2"}:
+        if name not in DESIGN:
             raise ApiError(404, "not_found", "Asset not found.")
-        return send_from_directory(FRONTEND / "assets", name)
+        return send_from_directory(frontend / "assets", name)
 
-    @app.get("/practice.css")
+    @app.get(prefix + "/practice.css")
     def stylesheet():
-        return send_from_directory(FRONTEND, "practice.css")
+        return send_from_directory(frontend, "practice.css")
 
     @app.get("/<name>.html")
-    @app.get("/<name>.js")
     def page(name):
-        suffix = request.path.rsplit(".", 1)[1]
-        if name not in PAGES and not (name in {"api", "media", "presence", "vision-worker", "ui"} and suffix == "js"):
+        if name not in PAGES:
             raise ApiError(404, "not_found", "Page not found.")
-        return send_from_directory(FRONTEND, f"{name}.{suffix}")
+        return send_from_directory(frontend, name + ".html")
+
+    @app.get(prefix + "/<name>.js")
+    def module(name):
+        if name not in MODULES:
+            raise ApiError(404, "not_found", "Module not found.")
+        return send_from_directory(frontend, name + ".js")
 
     @app.post("/api/parse-resume")
     def parse_resume():
@@ -102,6 +126,7 @@ def create_app(test_config=None):
             not isinstance(skill, str) or not skill.strip() or len(skill) > 80 for skill in skills
         ):
             raise ApiError(502, "bad_skills", "Resume analysis returned invalid skills.")
+        g.source = result.get("source", "local")
         profile = extract_profile(text, skills)
         return reply({"skills": profile["topics"], "source": result.get("source", "local"),
                       "localPracticeAvailable": any(t.casefold() in ALIASES for t in profile["topics"]),

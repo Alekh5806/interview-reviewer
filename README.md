@@ -104,7 +104,7 @@ The last two commands perform dry runs. The audit only reports aggregate counts.
 
 ## Hosted sign-in configuration
 
-For integration testing with a trusted institutional OpenID Connect provider, use the Flask factory `backend.app:create_app()` behind HTTPS. The default factory mode is `oidc`. Keep hosted and local data directories private and separate. Never use `AUTH_MODE=local` for hosted environments.
+Use the [Phase 5 staging runbook](docs/STAGING.md) for image builds, protected configuration, health probes, load testing, recovery and rollback. The release image runs `backend.wsgi:app` behind HTTPS. Set `APP_ENV=staging` or `production`, `AUTH_MODE=oidc` and a dedicated PostgreSQL URL with `sslmode=verify-full`. Keep hosted settings in the platform secret store. The sample environment file is for local development.
 
 1. Register a confidential authorization-code client with PKCE (S256), issuer discovery, the `openid email` scopes and verified email in the signed ID token. Register the exact callback `https://your-host/auth/callback`.
 2. Configure `PUBLIC_ORIGIN` without a trailing slash, exact `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and an independent, randomly generated `SESSION_SECRET` of at least 32 characters. Missing settings stop hosted startup. Keep TLS, static assets and API under the same host. Suppress query strings on access logs, especially at the callback. Use a trusted ingress that correctly sets the client address in the WSGI environment. The app does not trust forwarded IP headers.
@@ -136,6 +136,7 @@ Interview operations derive the candidate from the session. Omit all user IDs. A
 ## Offline checks
 
 ```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-test.txt
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 node --test tests/frontend.test.mjs

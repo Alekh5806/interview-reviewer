@@ -107,6 +107,7 @@ def generate_set(attempt, profile=None):
         items, source = agent.generate_interview(json.loads(attempt.skills), attempt.persona, use_ai=bool(attempt.use_ai))
         if profile and source == "general":
             raise ApiError(422, "unsupported_topics", "Local practice requires Python, SQL, Java or data structures.")
+    g.source = source
     rows = [(uuid4().hex, attempt.id, pos, item["question"], item["answer"],
              item["type"], json.dumps(item["rubric"])) for pos, item in enumerate(items, 1)]
     return rows, source

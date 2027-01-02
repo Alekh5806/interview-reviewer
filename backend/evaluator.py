@@ -75,7 +75,7 @@ def build_report(rows):
                         retryable=bool(rubric and tries < 3 and error not in ("legacy", "ungradable")))
         elif status == "complete" and result:
             earned += Decimal(str(result["points"]))
-            missing = [c for c, check in zip(rubric["criteria"], result["checks"]) if not check["met"]]
+            missing = [c for c, check in zip(rubric["criteria"], result["checks"], strict=True) if not check["met"]]
             item.update(**result, missing=missing, criteria=rubric["criteria"],
                         evidence=[c["quote"] for c in result["checks"] if c["met"]])
         else:

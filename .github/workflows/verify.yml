@@ -1,0 +1,90 @@
+name: Verify staging candidate
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the current tree and new commits for credentials
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gitleaks" dir --redact=100 .
+          if [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            "$RUNNER_TEMP/gitleaks" git --redact=100 --log-opts="$BASE..HEAD" .
+            git diff --check "$BASE" HEAD
+          fi
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.23.2"
+      - name: Install test tools and audit the hosted dependency set
+        run: |
+          echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
+          python -m pip install --only-binary=:all: -r requirements-test.txt -r requirements-hosted.txt
+          python -m pip check
+          python -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/pip" install pip-audit==2.10.1
+          "$RUNNER_TEMP/audit/bin/pip-audit" --disable-pip --no-deps -r requirements-hosted.txt
+      - name: Check Python, question bank, contracts and client logic
+        run: |
+          ruff check backend tests deploy resume_test_data.py
+          ruff format --check backend/{bundle,operations,probe,wsgi}.py deploy/gunicorn.conf.py tests/{postgres,recovery,rehearsal,release,test_operations}.py
+          python -m unittest discover -s tests
+          node --test tests/frontend.test.mjs
+      - name: Exercise PostgreSQL, receipt replay, restricted roles and source rollback
+        run: |
+          python -m tests.postgres
+          python -m tests.recovery
+          python -m tests.rehearsal --users 25
+      - name: Build one local, non-root image and smoke-test it with verified TLS
+        run: |
+          docker build --tag "reviewer:$GITHUB_SHA" .
+          python -m tests.release --image "reviewer:$GITHUB_SHA"
+          docker image inspect "reviewer:$GITHUB_SHA" --format '{{.Id}}' | tee "$RUNNER_TEMP/image-id.txt"
+      - name: Exercise the release frontend with synthetic inputs
+        run: |
+          python -m playwright install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/accessibility" --ignore-scripts --no-audit --no-fund axe-core@4.14.1
+          container=$(docker create "reviewer:$GITHUB_SHA")
+          mkdir -p .cache
+          docker cp "$container:/app/.cache/camera" .cache/camera
+          docker cp "$container:/app/frontend" "$RUNNER_TEMP/frontend"
+          docker rm "$container"
+          python -m tests.browser chromium --release-dir "$RUNNER_TEMP/frontend" --ai --camera --axe "$RUNNER_TEMP/accessibility/node_modules/axe-core/axe.min.js"
+      - name: Retain the tested image on manual runs only
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          docker save "reviewer:$GITHUB_SHA" | gzip > "$RUNNER_TEMP/reviewer.tar.gz"
+          cd "$RUNNER_TEMP"
+          sha256sum reviewer.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: reviewer-${{ github.sha }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/reviewer.tar.gz
+            ${{ runner.temp }}/SHA256SUMS
+            ${{ runner.temp }}/image-id.txt

@@ -110,7 +110,7 @@ class Attempts(LocalApp):
         cookie = self.client.get_cookie("reviewer_local")
         for index in (0, 1):
             barrier = Barrier(2)
-            def write(n):
+            def write(n, barrier=barrier, index=index):
                 client = self.app.test_client()
                 client.set_cookie(cookie.key, cookie.value)
                 barrier.wait(timeout=10)
